@@ -15,69 +15,127 @@
 <link rel="icon" href="icone-192.png">
 <script src="marcas.js"></script>
 <style>
-/* Layout: app de uma coluna, barra de abas embaixo; cartões escuros; resumo antes do detalhe. Tema escuro único. */
+/* Layout (base: dashboard financeiro): topo fixo com marca + abas; card de destaque com o valor do mês; grades de cards que viram uma coluna no celular; rosca e barras com marcador de meta. Tema escuro único. */
 :root{
   color-scheme:dark;
   --bg:#0f1115; --s1:#171a21; --s2:#1e222b; --s3:#252a35; --bd:#2a2f3a;
   --tx:#eef0f4; --tx2:#a7adba; --tx3:#767d8c;
-  --blue:#5b8def; --green:#3fb27f; --red:#e0645a; --amber:#e0a43f; --purple:#9b7fe0;
+  --blue:#5b8def; --green:#3fb27f; --red:#e0645a; --amber:#e0a43f; --purple:#9b7fe0; --teal:#4fc3d9;
   --green-s:#6fd6a6; --red-s:#f0897e; --amber-s:#f0c060; --blue-s:#8fb4f5;
   --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 var(--font);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
-.wrap{max-width:560px;margin:0 auto;padding-inline:14px;padding-block:12px calc(92px + env(safe-area-inset-bottom,0px))}
-header{position:sticky;top:0;z-index:10;padding-top:env(safe-area-inset-top,0px);background:rgba(15,17,21,.95);backdrop-filter:blur(8px);border-bottom:1px solid var(--bd)}
-.top{max-width:560px;margin:0 auto;padding:10px 14px;display:flex;align-items:center;gap:10px}
-.logo{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--blue),var(--purple));display:grid;place-items:center;font-size:16px;flex:0 0 auto}
-.top b{font-size:15px}.top small{display:block;color:var(--tx3);font-size:11.5px;margin-top:-2px}
-.plano{margin-left:auto;font-size:11.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--bd);color:var(--tx2);background:var(--s2);white-space:nowrap}
-.plano.pro{border-color:var(--purple);color:#c9b8ff}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 var(--font);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:1100px;margin:0 auto;padding-inline:16px;padding-block:14px calc(40px + env(safe-area-inset-bottom,0px))}
+/* topo: marca + abas */
+header{position:sticky;top:0;z-index:20;padding-top:env(safe-area-inset-top,0px);background:rgba(15,17,21,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--bd)}
+.top{max-width:1100px;margin:0 auto;padding:10px 16px 0;display:flex;flex-direction:column;gap:6px}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--blue),var(--purple));display:grid;place-items:center;font-size:15px;color:#fff;flex:0 0 auto}
+.brand b{font-size:15px}.brand small{display:block;color:var(--tx3);font-size:11.5px;margin-top:-2px}
+#nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin:0 -6px}
+#nav::-webkit-scrollbar{display:none}
+#nav button{position:relative;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--tx2);padding:8px 12px 9px;font-size:13.5px;white-space:nowrap;min-height:40px;flex:0 0 auto}
+#nav button .ic{margin-right:5px}
+#nav button.on{color:var(--tx);border-bottom-color:var(--blue)}
+#nav button:hover{color:var(--tx)}
+#nav .dot{display:inline-grid;place-items:center;min-width:17px;height:17px;margin-left:5px;border-radius:9px;background:var(--amber);color:#111;font-size:10.5px;font-weight:700;padding:0 4px;vertical-align:1px}
+.page{display:none}.page.on{display:block}
+/* tipografia */
 h2{font-size:18px;margin:4px 0 12px;text-wrap:balance}
-h3{font-size:12px;margin:0 0 10px;color:var(--tx2);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.card{background:var(--s1);border:1px solid var(--bd);border-radius:16px;padding:14px;margin:0 0 12px}
-.sub{color:var(--tx2);font-size:13px}
-.mut{color:var(--tx3)} .green{color:var(--green-s)} .red{color:var(--red-s)} .amber{color:var(--amber-s)}
-.note{background:var(--s2);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;color:var(--tx2);font-size:13px;margin-top:10px}
+h3{font-size:12.5px;margin:0 0 10px;color:var(--tx2);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.sub{color:var(--tx2);font-size:12.5px}
+.mut{color:var(--tx3)}.green{color:var(--green-s)}.red{color:var(--red-s)}.amber{color:var(--amber-s)}.blue{color:var(--blue-s)}
+/* cards e grades */
+.card{background:var(--s1);border:1px solid var(--bd);border-radius:14px;padding:16px;margin:0 0 14px;min-width:0}
+.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px;margin:0 0 14px}
+.cols2>*{min-width:0;margin-bottom:0}
+.cols2>[hidden]{display:none}
+.note{background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:9px 11px;color:var(--tx2);font-size:12.5px;margin-top:10px}
 .note b{color:var(--tx)}
+/* destaque do mês */
+.hero{background:linear-gradient(135deg,#1c2438 0%,#171a21 60%);border-color:#2e3650;display:grid;grid-template-columns:1.35fr 1fr;gap:18px;padding:20px}
+.hero .eyebrow{color:var(--tx2);font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.big{font-size:46px;font-weight:700;line-height:1.1;margin:6px 0 8px;font-variant-numeric:tabular-nums}
+.hero p{margin:10px 0 0;color:var(--tx2);font-size:13.5px}
+.hero p b{color:var(--tx)}
+.hero .side{background:rgba(255,255,255,.03);border:1px solid var(--bd);border-radius:12px;padding:8px 14px;align-self:start}
+.hero .side:empty{display:none}
+.side .r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px dashed var(--bd);font-size:13px}
+.side .r:last-child{border:0}
+.side .r b{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+/* seletores em pílula (meses, cartões, filtros) */
+.seletor{margin:0 0 10px}
+.seletor[hidden]{display:none}
+.seletor .rot{color:var(--tx3);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px}
+.filtros{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.filtros::-webkit-scrollbar{display:none}
+.filtros button{flex:0 0 auto;border-radius:999px;min-height:36px;padding:5px 13px;font-size:13px;color:var(--tx2);background:var(--s1);white-space:nowrap}
+.filtros button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+/* controles */
 button,input,select{font:inherit;font-size:16px;color:var(--tx);background:var(--s2);border:1px solid var(--bd);border-radius:10px;padding:9px 12px;min-height:44px}
 button{cursor:pointer}
+button:hover{border-color:var(--blue)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
 button.ghost{background:none}
 button:disabled{opacity:.5;cursor:not-allowed}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .row>*{flex:1 1 auto}
-.page{display:none}.page.on{display:block}
+.row>b,.row>.chip,#res-chips>*{flex:0 0 auto}
 /* envio */
-.drop{display:block;width:100%;border:2px dashed var(--bd);border-radius:16px;padding:26px 16px;text-align:center;background:var(--s1);cursor:pointer}
+.enviar{max-width:640px;margin:0 auto}
+.drop{display:block;width:100%;border:2px dashed #2e3650;border-radius:16px;padding:30px 16px;text-align:center;background:linear-gradient(135deg,#1c2438 0%,#171a21 70%);cursor:pointer}
 .drop.over{border-color:var(--blue);background:rgba(91,141,239,.08)}
 .drop .ico{font-size:34px}
 .drop b{display:block;font-size:17px;margin:6px 0 2px}
 .files{margin-top:10px}
 .file{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd);font-size:14px}
 .file:last-child{border:0}
-.priv{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--tx2);margin-top:12px}
-/* resultado */
-.big{font-size:38px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;margin:4px 0}
-.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
-.kpi{background:var(--s1);border:1px solid var(--bd);border-radius:12px;padding:10px 12px}
-.kpi .l{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
-.kpi .v{font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}
-.kpi .s{color:var(--tx2);font-size:11.5px}
-.setor{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--bd);cursor:pointer}
+.priv{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;color:var(--tx2);margin-top:12px}
+/* indicadores */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,45%),1fr));gap:10px;margin:0 0 14px}
+.kpis[hidden]{display:none}
+.kpi{background:var(--s1);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;min-width:0}
+.kpi .l{color:var(--tx3);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
+.kpi .v{font-size:20px;font-weight:650;margin-top:3px;font-variant-numeric:tabular-nums}
+.kpi .s{color:var(--tx2);font-size:12px;margin-top:2px}
+/* rosca */
+.donut-wrap{display:grid;grid-template-columns:150px 1fr;gap:16px;align-items:center;margin-bottom:12px}
+.donut-wrap svg{width:150px;height:150px;display:block}
+.dl{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;border-bottom:1px dashed var(--bd)}
+.dl:last-child{border:0}
+.dl i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.dl b{font-variant-numeric:tabular-nums;white-space:nowrap}
+/* setores: nome, barra (com marcador da meta) e valor */
+.setor{display:grid;grid-template-columns:1fr auto;gap:5px 10px;padding:9px 0;border-bottom:1px solid var(--bd);cursor:pointer}
 .setor:last-child{border:0}
+.setor:hover .n{color:var(--blue-s)}
 .setor .n{font-weight:600}.setor .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
-.bar{grid-column:1/3;height:8px;background:var(--s3);border-radius:5px;position:relative;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:5px}
-.subs{grid-column:1/3;font-size:12.5px;color:var(--tx2)}
+.bar{grid-column:1/3;height:9px;background:var(--s3);border-radius:5px;position:relative}
+.bar>i{display:block;height:100%;border-radius:5px;min-width:2px;max-width:100%}
+.bar>b{position:absolute;top:-3px;width:2px;height:15px;background:var(--tx);border-radius:1px}
+.subs{grid-column:1/3;font-size:12px;color:var(--tx2)}
+/* metas */
+.mrow{display:grid;grid-template-columns:minmax(140px,220px) 1fr auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}
+.mrow:last-of-type{border-bottom:0}
+.mrow .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mrow .st{display:block;font-size:11.5px}
+.mrow .bar{grid-column:auto}
+.mrow .amt{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
+.mrow.ed{grid-template-columns:1fr 130px}
+.mrow.ed input{width:100%;text-align:right;font-variant-numeric:tabular-nums}
+.salvar-metas{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:5;box-shadow:0 -6px 18px rgba(0,0,0,.35)}
+/* etiquetas e avisos */
 .chip{display:inline-block;font-size:11.5px;padding:2px 9px;border-radius:999px;border:1px solid var(--bd);color:var(--tx2);background:var(--s2);white-space:nowrap}
-.chip.red{color:var(--red-s);border-color:var(--red)}.chip.green{color:var(--green-s);border-color:var(--green)}.chip.amber{color:var(--amber-s);border-color:var(--amber)}.chip.pro{color:#c9b8ff;border-color:var(--purple)}
-.alert{border-left:3px solid var(--amber);background:var(--s2);border-radius:8px;padding:9px 11px;margin:8px 0;font-size:13.5px}
+.chip.red{color:var(--red-s);border-color:var(--red)}.chip.green{color:var(--green-s);border-color:var(--green)}.chip.amber{color:var(--amber-s);border-color:var(--amber)}.chip.blue{color:var(--blue-s);border-color:var(--blue)}.chip.pro{color:#c9b8ff;border-color:var(--purple)}
+.alert{border-left:3px solid var(--amber);background:var(--s2);border-radius:6px;padding:9px 11px;margin:8px 0;font-size:13px;color:var(--tx2)}
+.alert:first-child{margin-top:0}
 .alert.info{border-left-color:var(--blue)}.alert.good{border-left-color:var(--green)}.alert.red{border-left-color:var(--red)}
-.alert b{display:block}
+.alert b{display:block;color:var(--tx);font-size:13px}
 /* lançamentos */
 .item{display:grid;grid-template-columns:1fr auto;gap:3px 12px;padding:11px 2px;border-bottom:1px solid var(--bd)}
+.item:last-child{border:0}
 .item .d{font-weight:600;overflow-wrap:anywhere}
 .item .v{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 .item .m{font-size:12px;color:var(--tx3)}
@@ -86,8 +144,6 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .tag{font-size:11px;padding:1px 7px;border-radius:8px;border:1px solid var(--bd);color:var(--tx2)}
 .tag.sem{color:var(--amber-s);border-color:var(--amber)}
 .tag.user{color:var(--green-s);border-color:var(--green)}
-.filtros{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
-.filtros::-webkit-scrollbar{display:none}
 /* "ver detalhes": o que é conferência ou explicação fica recolhido */
 .det{margin-top:10px;font-size:13px;color:var(--tx2)}
 .det summary{cursor:pointer;color:var(--blue-s);list-style:none;min-height:32px;display:flex;align-items:center}
@@ -95,33 +151,19 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .det summary::before{content:"▸";margin-right:6px}
 .det[open] summary::before{content:"▾"}
 .det>div{margin-top:4px}
-.filtros button{flex:0 0 auto;border-radius:999px;min-height:36px;padding:5px 13px;font-size:13.5px;color:var(--tx2)}
-.filtros button.on{background:var(--blue);border-color:var(--blue);color:#fff}
-/* trava do plano completo */
+/* trava do plano completo (desligada enquanto o app está no Completo) */
 .lock{border:1px dashed var(--purple);border-radius:14px;padding:14px;background:rgba(155,127,224,.06)}
 .lock b{color:#c9b8ff}
 .lock.card{border-style:dashed;border-color:var(--purple);background:rgba(155,127,224,.06)}
 .blur{display:block;filter:blur(5px);color:var(--tx2);font-size:13px;user-select:none}
-/* histórico */
-.hist svg{width:100%;height:auto;display:block}
-table{width:100%;border-collapse:collapse;font-size:13.5px}
-td,th{padding:7px 4px;border-bottom:1px solid var(--bd);text-align:left}
-th{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+/* histórico: a coluna do setor fica parada ao rolar para os lados */
+.hist svg{width:100%;height:auto;display:block;max-height:260px}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+td,th{padding:7px 8px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+th{color:var(--tx3);font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;background:var(--s1)}
+th:first-child,td:first-child{position:sticky;left:0;z-index:1;background:var(--s1);box-shadow:1px 0 0 var(--bd),6px 0 8px -6px rgba(0,0,0,.6);white-space:normal;min-width:140px}
+tbody tr:hover td{background:var(--s2)}
 .num{text-align:right;font-variant-numeric:tabular-nums}
-/* planos */
-.planos{display:grid;gap:10px}
-.pl{border:1px solid var(--bd);border-radius:14px;padding:14px;background:var(--s1)}
-.pl.pro{border-color:var(--purple);background:rgba(155,127,224,.07)}
-.pl ul{margin:8px 0 0;padding-left:18px;color:var(--tx2);font-size:13.5px}
-.pl li{margin:3px 0}
-/* barra inferior */
-#nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(15,17,21,.97);border-top:1px solid var(--bd);display:flex;justify-content:center;padding:0 6px env(safe-area-inset-bottom,0px)}
-#nav .in{display:flex;width:100%;max-width:560px}
-#nav button{flex:1;min-width:0;background:none;border:0;border-radius:0;color:var(--tx3);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px 7px;font-size:11px;min-height:58px;position:relative}
-#nav button .ic{font-size:20px;line-height:1}
-#nav button.on{color:var(--tx)}
-#nav button.on::before{content:"";position:absolute;top:0;left:22%;right:22%;height:2px;background:var(--blue)}
-#nav .dot{position:absolute;top:5px;left:calc(50% + 6px);min-width:16px;height:16px;border-radius:8px;background:var(--amber);color:#111;font-size:10px;font-weight:700;display:grid;place-items:center;padding:0 4px}
 /* aviso de novidades */
 .aviso-fundo{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
 .aviso-fundo[hidden]{display:none}
@@ -130,19 +172,22 @@ th{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.03em
 .aviso li{margin:5px 0}
 .spin{display:inline-block;width:16px;height:16px;border:2px solid var(--tx3);border-top-color:var(--blue);border-radius:50%;animation:g 1s linear infinite;vertical-align:-3px}
 @keyframes g{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+@media(max-width:860px){.hero{grid-template-columns:1fr}.big{font-size:38px}}
+@media(max-width:560px){.wrap{padding-inline:12px}.hero{padding:16px}.big{font-size:34px}.donut-wrap{grid-template-columns:120px 1fr;gap:12px}.donut-wrap svg{width:120px;height:120px}
+  .mrow{grid-template-columns:1fr auto;gap:4px 10px}.mrow .bar{grid-column:1/3;order:3}.mrow.ed{grid-template-columns:1fr 112px}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}*{transition:none!important}}
 </style>
 </head>
 <body>
 <header><div class="top">
-  <div class="logo" aria-hidden="true">◈</div>
-  <div><b>Plan-My-Hand</b><small>Leitura feita no seu celular · <span id="versao-topo"></span></small></div>
+  <div class="brand"><div class="logo" aria-hidden="true">◈</div><div><b>Plan-My-Hand</b><small>Leitura feita no seu celular · <span id="versao-topo"></span></small></div></div>
+  <nav id="nav" aria-label="Seções"></nav>
 </div></header>
 
 <main class="wrap">
 
 <!-- ============ ANALISAR ============ -->
-<section class="page" id="p-enviar">
+<section class="page" id="p-enviar"><div class="enviar">
   <div class="card" id="instalar-ios" hidden>
     <h3>Instale no iPhone</h3>
     <div class="sub">No Safari, toque em <b>Compartilhar</b> (o quadrado com a seta para cima) e depois em <b>Adicionar à Tela de Início</b>. O Plan-My-Hand passa a abrir como app, em tela cheia e sem internet.</div>
@@ -162,42 +207,55 @@ th{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.03em
     <h3>Como funciona</h3>
     <div class="sub">1. Você escolhe a fatura. 2. O app separa cada compra por setor. 3. O que ele não reconhecer fica em <b>Sem categoria</b>, e você diz para onde vai.</div>
   </div>
-</section>
+</div></section>
 
 <!-- ============ RESULTADO ============ -->
 <section class="page" id="p-resultado">
   <div id="res-vazio" class="card"><b>Nada analisado ainda</b><div class="sub">Envie uma fatura do cartão ou o extrato do banco na aba Analisar.</div></div>
   <div id="res">
-    <div class="card" id="res-meses" hidden></div>
-    <div class="card">
-      <h3 id="res-titulo">Gasto da fatura</h3>
-      <div class="big" id="res-total"></div>
-      <div id="res-chips" class="row" style="gap:6px"></div>
-      <div class="sub" id="res-selo" style="margin-top:8px"></div>
-      <details class="det" id="res-det"><summary>Ver conferência dos arquivos</summary><div id="res-conf"></div></details>
+    <div class="seletor" id="res-meses" hidden></div>
+    <div class="seletor" id="res-cartoes" hidden></div>
+    <div class="card hero">
+      <div>
+        <div class="eyebrow" id="res-titulo">Gasto da fatura</div>
+        <div class="big" id="res-total"></div>
+        <div id="res-chips" class="row" style="gap:6px"></div>
+        <p id="res-msg"></p>
+        <div class="sub" id="res-selo" style="margin-top:8px"></div>
+        <details class="det" id="res-det"><summary>Ver conferência dos arquivos</summary><div id="res-conf"></div></details>
+      </div>
+      <div class="side" id="res-side"></div>
     </div>
-    <div class="card" id="card-fluxo"></div>
-    <div class="card"><h3>Para onde foi</h3><div id="res-setores"></div></div>
-    <div class="card" id="card-sem"></div>
-    <div class="card" id="card-futuro"></div>
     <div class="kpis" id="res-kpis"></div>
     <div id="kpis-trava"></div>
-    <div class="card"><h3>Pontos de atenção</h3><div id="res-alertas"></div></div>
-    <div id="meta-trava"></div>
-    <div class="card" id="card-meta">
-      <h3>Meta do mês</h3>
-      <div id="meta-edit"></div>
-      <div id="meta-res" style="margin-top:10px"></div>
+    <div class="cols2">
+      <div class="card"><h3>Para onde foi</h3><div id="res-donut"></div><div id="res-setores"></div></div>
+      <div class="card" id="card-fluxo"></div>
     </div>
-    <div class="card" id="card-salvar"></div>
+    <div class="card" id="card-sem"></div>
+    <div class="cols2">
+      <div class="card" id="card-meta"></div>
+      <div class="card"><h3>Pontos de atenção</h3><div id="res-alertas"></div></div>
+    </div>
+    <div class="cols2">
+      <div class="card" id="card-futuro"></div>
+      <div class="card" id="card-salvar"></div>
+    </div>
   </div>
 </section>
 
 <!-- ============ LANÇAMENTOS ============ -->
 <section class="page" id="p-lanc">
   <h2>Lançamentos</h2>
+  <div id="lanc-cartoes"></div>
   <div class="filtros" id="filtros"></div>
   <div class="card" id="lista"></div>
+</section>
+
+<!-- ============ METAS ============ -->
+<section class="page" id="p-meta">
+  <h2>Metas do mês</h2>
+  <div id="metas"></div>
 </section>
 
 <!-- ============ HISTÓRICO ============ -->
@@ -223,7 +281,6 @@ th{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.03em
 <div id="novidades" class="aviso-fundo" hidden><div class="aviso" role="dialog" aria-modal="true" aria-labelledby="novidades-titulo"></div></div>
 </main>
 
-<nav id="nav" aria-label="Seções"><div class="in"></div></nav>
 
 <script>
 /* ======================= setores e regras ======================= */
@@ -661,7 +718,7 @@ async function analisar(salvar){
       if (r.tipo === 'fatura' && !r.itens.length) throw new Error('Não encontrei lançamentos em "' + f.name + '". O arquivo é a fatura do cartão ou o extrato do banco (e não um print)?');
       if (r.tipo === 'extrato' && !r.lancs.length) throw new Error('Não encontrei movimentações no extrato "' + f.name + '". Se o banco oferecer, tente baixar em OFX ou Excel.');
       if (r.tipo === 'fatura') Object.assign(r, infoFatura(f.name, r.topo));
-      partes.push({ nome: f.name, ...r, cartao: st.arquivos.length > 1 ? f.name.replace(/\.[^.]+$/, '').slice(0, 18) : '' });
+      partes.push({ nome: f.name, ...r, cartao: r.tipo === 'fatura' ? rotuloCartao(f.name) : st.arquivos.length > 1 ? f.name.replace(/\.[^.]+$/, '').slice(0, 18) : '' });
     }
     // cada arquivo no seu mês: a fatura inteira no mês das compras; o extrato dividido mês a mês
     const porMes = {}, noMes = (ym, p) => (porMes[ym] = porMes[ym] || []).push(p);
@@ -686,6 +743,32 @@ async function analisar(salvar){
     $('#b-analisar').disabled = $('#b-analisar-salvar').disabled = !st.arquivos.length;
     $('#b-analisar').textContent = 'Só analisar'; $('#b-analisar-salvar').textContent = 'Analisar e salvar';
   }
+}
+// nome do cartão a partir do arquivo: banco/bandeira + "final 1234" quando o nome traz; senão o próprio nome do arquivo
+const BANDEIRAS = ['nubank','itau','latam','inter','c6','xp','santander','bradesco','caixa','sicredi','sicoob','btg','neon','next','pan','original','mercado pago','picpay','porto','renner','bb','visa','master','elo','amex'];
+function rotuloCartao(nome){
+  const n = String(nome || '').replace(/\.[^.]+$/, ''), t = n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[_.-]+/g, ' ');
+  const fim = t.match(/final\s*(\d{4})/);
+  const marca = BANDEIRAS.find(b => new RegExp('\\b' + b + '\\b').test(t));
+  const partes = [marca ? marca.replace(/\b\w/g, c => c.toUpperCase()).replace(/^Itau$/, 'Itaú').replace(/^Xp$/, 'XP').replace(/^Btg$/, 'BTG').replace(/^Bb$/, 'BB').replace(/^C6$/, 'C6') : '', fim ? 'final ' + fim[1] : ''].filter(Boolean);
+  return partes.length ? (marca ? '' : 'Cartão ') + partes.join(' ') : n.slice(0, 18) || 'Cartão';
+}
+// cartão (ou conta) de cada gasto, para ver um de cada vez
+const nomeCartao = i => i.conta ? String(i.cartao || 'Conta').split(' · ')[0] : (i.cartao || 'Cartão');
+const cartoesDe = itens => { const t = {}; itens.forEach(i => { const k = nomeCartao(i); t[k] = (t[k] || 0) + i.valor; }); return Object.entries(t).sort((x, y) => y[1] - x[1]); };
+const itensVistos = a => st.cartao && a.itens.some(i => nomeCartao(i) === st.cartao) ? a.itens.filter(i => nomeCartao(i) === st.cartao) : a.itens;
+const cartaoAtivo = a => st.cartao && a.itens.some(i => nomeCartao(i) === st.cartao) ? st.cartao : '';
+function filtroCartao(a, id){
+  const cs = cartoesDe(a.itens);
+  if (cs.length < 2) return '';
+  const on = cartaoAtivo(a);
+  return '<div class="filtros" id="' + id + '">' + '<button type="button" data-cartao="" class="' + (!on ? 'on' : '') + '">Todos</button>' +
+    cs.map(([k, v]) => '<button type="button" data-cartao="' + esc(k) + '" class="' + (on === k ? 'on' : '') + '">' + (/^Conta/.test(k) ? '🏦 ' : /^À mão/.test(k) ? '✍️ ' : '💳 ') + esc(k) + ' · ' + fmt(v) + '</button>').join('') + '</div>';
+}
+function ligarFiltroCartao(id){
+  const fila = $('#' + id); if (!fila) return;
+  const on = fila.querySelector('.on'); if (on) fila.scrollLeft = on.offsetLeft - fila.clientWidth / 2 + on.offsetWidth / 2;
+  fila.querySelectorAll('[data-cartao]').forEach(b => b.onclick = () => { st.cartao = b.dataset.cartao; st.filtro = ''; renderTudo(); });
 }
 // junta os arquivos de um mês numa análise: gastos (cartão e conta), entradas e o que fica fora da conta
 let seqId = 0;
@@ -753,22 +836,28 @@ function renderResultado(){
   const a = st.analise;
   $('#res-vazio').hidden = !!a; $('#res').hidden = !a;
   if (!a) return;
-  const total = r2(sum(a.itens));
-  const n = a.itens.length;
+  // cartão escolhido: "Todos" é o mês inteiro; um cartão mostra só os gastos dele
+  const on = cartaoAtivo(a), itens = itensVistos(a), totalMes = r2(sum(a.itens));
+  const total = r2(sum(itens));
+  const n = itens.length;
+  const fc = filtroCartao(a, 'fila-cartoes');
+  $('#res-cartoes').hidden = !fc;
+  $('#res-cartoes').innerHTML = fc ? '<div class="rot">Cartão</div>' + fc : '';
+  ligarFiltroCartao('fila-cartoes');
   // vários meses (arquivos de meses diferentes ou meses salvos): um botão por mês; a fila fica parada no mês tocado
   const lote = st.lote ? Object.keys(st.lote) : [];
   $('#res-meses').hidden = lote.length < 2;
   if (lote.length > 1) {
-    $('#res-meses').innerHTML = '<h3>Meses</h3><div class="filtros">' + lote.map(ym => '<button type="button" data-mes="' + ym + '" class="' + (st.lote[ym] === a ? 'on' : '') + '">' + ymNome(ym) + (st.lote[ym].parcial ? ' · parcial' : '') + '</button>').join('') + '</div>';
+    $('#res-meses').innerHTML = '<div class="rot">Mês</div><div class="filtros">' + lote.map(ym => '<button type="button" data-mes="' + ym + '" class="' + (st.lote[ym] === a ? 'on' : '') + '">' + ymNome(ym) + (st.lote[ym].parcial ? ' · parcial' : '') + '</button>').join('') + '</div>';
     const fila = $('#res-meses .filtros'), on = fila.querySelector('.on');
     if (on) fila.scrollLeft = on.offsetLeft - fila.clientWidth / 2 + on.offsetWidth / 2;
     fila.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { st.analise = st.lote[b.dataset.mes]; st.filtro = ''; renderTudo(); });
   }
   const temExtrato = a.entradas.length > 0 || a.arquivos.some(f => f.tipo === 'extrato'), temCartao = a.itens.some(i => !i.conta) || a.arquivos.some(f => f.tipo === 'fatura');
-  $('#res-titulo').textContent = (temExtrato ? 'Gastos do mês · ' : 'Gasto da fatura · ') + ymNome(a.mes) + (a.parcial ? ' (parcial)' : '');
+  $('#res-titulo').textContent = (on ? on + ' · ' : temExtrato ? 'Gastos do mês · ' : 'Gasto da fatura · ') + ymNome(a.mes) + (a.parcial ? ' (parcial)' : '');
   $('#res-total').textContent = fmt(total);
-  const sem = a.itens.filter(i => i.setor === 'sem');
-  $('#res-chips').innerHTML = (a.parcial ? '<span class="chip amber">fatura aberta</span>' : '') + (a.salvo ? '<span class="chip">salvo</span>' : '') + (sem.length ? '<span class="chip amber">' + sem.length + ' sem categoria</span>' : '<span class="chip green">tudo categorizado</span>');
+  const sem = itens.filter(i => i.setor === 'sem');
+  $('#res-chips').innerHTML = (on ? '<span class="chip">' + pc(total / (totalMes || 1)) + ' do mês (' + fmt(totalMes) + ')</span>' : '') + (a.parcial ? '<span class="chip amber">fatura aberta</span>' : '') + (a.salvo ? '<span class="chip">salvo</span>' : '') + (sem.length ? '<span class="chip amber">' + sem.length + ' sem categoria</span>' : '<span class="chip green">tudo categorizado</span>');
   // conferência (recolhida): fatura com o total impresso; extrato com o saldo (inicial + movimentações = final)
   const trocar = (f, para) => f.ofx ? '' : ' <button type="button" class="ghost" data-tipo="' + esc(f.nome) + '|' + para + '" style="min-height:30px;padding:2px 10px;font-size:12.5px">Ler como ' + para + '</button>';
   const pagFat = a.movs.filter(m => m.motivo === 'Pagamento de fatura do cartão');
@@ -787,14 +876,15 @@ function renderResultado(){
   }).join('') + (valorPagto ? '<div class="mut" style="margin-top:6px">Pagamento de fatura de ' + fmt(valorPagto) + ' fica fora dos gastos.</div>' : '');
 
   // selo: só aparece quando há algo para olhar
-  const nEst = a.itens.filter(i => i.valor < 0).length, dup = grupoRepetidas(a.itens).length;
+  const nEst = itens.filter(i => i.valor < 0).length, dup = grupoRepetidas(itens).length;
   const achados = [dup && (dup === 1 ? '1 possível cobrança dupla' : dup + ' possíveis cobranças duplas'), nEst && (nEst === 1 ? '1 estorno' : nEst + ' estornos')].filter(Boolean);
   $('#res-selo').hidden = !achados.length;
   $('#res-selo').innerHTML = achados.length ? '⚠ ' + achados.join(' · ') : '';
 
   // extrato: renda × gastos. Saldo não diz nada para quem passa o dinheiro para outra conta; o que importa é quanto entrou de renda e quanto foi gasto
-  $('#card-fluxo').hidden = !temExtrato;
-  if (temExtrato) {
+  // renda × gastos é do mês inteiro: aparece em "Todos"
+  $('#card-fluxo').hidden = !temExtrato || !!on;
+  if (temExtrato && !on) {
     const cfg = cfgRenda(), daRenda = a.entradas.filter(e => ehRenda(e, cfg)), outras = a.entradas.filter(e => !ehRenda(e, cfg));
     const renda = r2(sum(daRenda)), gConta = r2(sum(a.itens.filter(i => i.conta))), gCartao = r2(total - gConta), sobra = r2(renda - total), uso = renda > 0 ? total / renda : 1;
     const linha = (rot, v, cls) => '<div class="row" style="justify-content:space-between;margin-top:6px"><span>' + rot + '</span><b class="' + cls + '" style="text-align:right">' + v + '</b></div>';
@@ -840,7 +930,7 @@ function renderResultado(){
   ligarItens($('#card-sem'));
 
   // quanto já está comprometido nas próximas faturas (parcelas que ainda faltam): no Completo, mês a mês
-  const futuro = compromissos(a.itens);
+  const futuro = compromissos(itens);
   $('#card-futuro').hidden = !futuro.length;
   $('#card-futuro').innerHTML = !futuro.length ? '' : '<h3>Quanto você já deve nos próximos meses</h3>' +
     '<div class="big" style="font-size:28px">' + fmt(sum(futuro, v => v)) + '</div><div class="sub">em parcelas que já estão nesta fatura</div>' +
@@ -848,8 +938,8 @@ function renderResultado(){
            : trava('Veja mês a mês', 'Quanto cai em cada uma das próximas faturas, para você planejar o mês.'));
 
   // indicadores: no Grátis aparecem os nomes e quantos itens têm, sem os valores
-  const peq = a.itens.filter(i => i.valor > 0 && i.valor < 25), parc = a.itens.filter(i => i.parcela), assin = a.itens.filter(i => i.setor === 'assinaturas');
-  const comprasPos = a.itens.filter(i => i.valor > 0).length;
+  const peq = itens.filter(i => i.valor > 0 && i.valor < 25), parc = itens.filter(i => i.parcela), assin = itens.filter(i => i.setor === 'assinaturas');
+  const comprasPos = itens.filter(i => i.valor > 0).length;
   $('#res-kpis').innerHTML =
     kpi('Ticket médio', fmt(total / Math.max(1, comprasPos)), 'em ' + comprasPos + ' compras') +
     kpi('Compras pequenas', fmt(sum(peq)), peq.length + ' abaixo de R$ 25') +
@@ -857,29 +947,46 @@ function renderResultado(){
     kpi('Assinaturas e tarifas', fmt(sum(assin)), assin.length + ' cobrança(s)');
 
   // setores (Completo) ou grupos (Grátis)
-  const ps = porSetor(a.itens, vis), max = Math.max(...ps.map(p => p[1].total), 1);
-  $('#res-setores').innerHTML = '<div class="sub" style="margin-bottom:4px">' + (PRO() ? '10 setores, com subsetores' : '5 grupos') + '</div>' + ps.map(([id, s]) => {
-    const subs = Object.entries(s.subs).sort((x, y) => y[1] - x[1]);
+  const ps = porSetor(itens, vis), mSet = on ? {} : metasSetor(), max = Math.max(...ps.map(p => Math.max(p[1].total, mSet[p[0]] || 0)), 1);
+  $('#res-setores').innerHTML = '<div class="sub" style="margin-bottom:4px">' + (PRO() ? '10 setores, com subsetores' : '5 grupos') + (Object.keys(mSet).length ? ' · com a meta de cada setor' : '') + '</div>' + ps.map(([id, s]) => {
+    const subs = Object.entries(s.subs).sort((x, y) => y[1] - x[1]), mt = mSet[id];
     return '<div class="setor" data-f="' + id + '"><span class="n">' + SET[id].ico + ' ' + esc(SET[id].nome) + ' <span class="mut" style="font-weight:400">' + pc(s.total / total) + '</span></span><span class="v">' + fmt(s.total) + '</span>' +
-      '<div class="bar"><i style="width:' + Math.max(0, s.total / max * 100) + '%;background:' + SET[id].cor + '"></i></div>' +
+      '<div class="bar"><i style="width:' + Math.max(0, s.total / max * 100) + '%;background:' + (mt && s.total > mt ? 'var(--red)' : SET[id].cor) + '"></i>' + (mt ? '<b style="left:calc(' + mt / max * 100 + '% - 1px)" title="meta"></b>' : '') + '</div>' +
+      (mt ? '<div class="subs ' + (s.total > mt ? 'red' : 'green') + '">Meta ' + fmt(mt) + ': ' + (s.total > mt ? 'passou ' + fmt(s.total - mt) : 'sobram ' + fmt(mt - s.total)) + '</div>' : '') +
       (PRO() && subs.length ? '<div class="subs">' + subs.map(([n, v]) => esc(n) + ' ' + fmt(v)).join(' · ') + '</div>' : '') + '</div>';
   }).join('') + (PRO() ? '' : trava('Veja os 10 setores e os subsetores', 'Mercado separado de contas, Delivery separado de restaurante, Farmácia separada de academia: é aí que aparece onde cortar.'));
   document.querySelectorAll('#res-setores [data-f]').forEach(el => el.onclick = () => { st.filtro = el.dataset.f; renderLanc(); ir('lanc'); });
+  $('#res-donut').innerHTML = rosca(ps.filter(p => p[1].total > 0), total);
+  const topo = ps.filter(p => p[0] !== 'sem' && p[1].total > 0)[0];
+  $('#res-msg').innerHTML = topo ? 'Maior setor: <b>' + SET[topo[0]].ico + ' ' + esc(SET[topo[0]].nome) + '</b>, ' + fmt(topo[1].total) + ' (' + pc(topo[1].total / (total || 1)) + ').' : '';
+  const ladoR = (rot, v, cls) => '<div class="r"><span>' + rot + '</span><b class="' + (cls || '') + '">' + v + '</b></div>';
+  const lado = [];
+  if (on) lado.push(ladoR('Mês inteiro', fmt(totalMes)));
+  else cartoesDe(a.itens).forEach(([k, v]) => lado.push(ladoR((/^Conta/.test(k) ? '🏦 ' : /^À mão/.test(k) ? '✍️ ' : '💳 ') + esc(k), fmt(v))));
+  if (temExtrato && !on) {
+    const cfgR = cfgRenda(), renda = r2(sum(a.entradas.filter(e => ehRenda(e, cfgR)))), sobra = r2(renda - total);
+    lado.push(ladoR('💰 ' + (cfgR && !cfgR.todas ? 'Renda' : 'Entradas'), fmt(renda), 'green'));
+    lado.push(ladoR(sobra >= 0 ? 'Sobrou da renda' : 'Além da renda', fmt(Math.abs(sobra)), sobra >= 0 ? 'green' : 'red'));
+  }
+  if (!on && metaSalva()) { const pm = total / metaSalva(); lado.push(ladoR('🎯 Meta ' + fmt(metaSalva()), pc(pm), pm > 1 ? 'red' : pm > .85 ? 'amber' : 'green')); }
+  if (futuro.length) lado.push(ladoR('Parcelas nos próximos meses', fmt(sum(futuro, v => v)), 'amber'));
+  lado.push(ladoR('Lançamentos', String(n)));
+  $('#res-side').innerHTML = lado.join('');
 
   // pontos de atenção: [tipo, título sem valores, título completo, detalhe]
   const al = [];
-  grupoRepetidas(a.itens).forEach(g => al.push(['red', 'Possível cobrança repetida', 'Possível cobrança repetida: ' + g[0].desc, g.length + '× ' + fmt(g[0].valor) + ' (' + g.map(i => i.data.slice(8) + '/' + i.data.slice(5, 7)).join(', ') + '). Confira se não é duplicada.']));
+  grupoRepetidas(itens).forEach(g => al.push(['red', 'Possível cobrança repetida', 'Possível cobrança repetida: ' + g[0].desc, g.length + '× ' + fmt(g[0].valor) + ' (' + g.map(i => i.data.slice(8) + '/' + i.data.slice(5, 7)).join(', ') + '). Confira se não é duplicada.']));
   if (parc.length) al.push(['info', parc.length + ' parcela(s) que continuam nas próximas faturas', 'Parcelas nesta fatura: ' + fmt(sum(parc)), parc.map(i => esc(i.desc.replace(/\s*\(?\d+\/\d+\)?/, '')) + ' ' + i.parcela[0] + '/' + i.parcela[1]).join(' · ') + '. Elas continuam nas próximas faturas.']);
-  const top = porSetor(a.itens).filter(p => p[0] !== 'sem')[0];
+  const top = porSetor(itens).filter(p => p[0] !== 'sem')[0];
   if (top) al.push(['', 'Qual setor mais pesou', SET[top[0]].nome + ' é o maior setor', fmt(top[1].total) + ', ' + pc(top[1].total / total) + ' do total.']);
   if (peq.length >= 10) al.push(['', 'Muitas compras pequenas', 'Muitas compras pequenas', peq.length + ' compras abaixo de R$ 25 somam ' + fmt(sum(peq)) + '.']);
-  const estornos = a.itens.filter(i => i.valor < 0);
+  const estornos = itens.filter(i => i.valor < 0);
   if (estornos.length) al.push(['good', 'Estornos e créditos encontrados', 'Estornos e créditos: ' + fmt(-sum(estornos)), 'Já descontados do gasto.']);
-  const pixPessoas = a.itens.filter(i => i.conta && i.origem === 'pessoa' && i.setor === 'sem');
+  const pixPessoas = itens.filter(i => i.conta && i.origem === 'pessoa' && i.setor === 'sem');
   if (pixPessoas.length) al.push(['info', 'Pix e transferências para pessoas', 'Pix e transferências para pessoas: ' + fmt(sum(pixPessoas)), pixPessoas.length + ' envio(s) sem setor. Diga para onde foi cada um em Sem categoria.']);
-  const tarifas = a.itens.filter(i => i.sub === 'Tarifas do banco');
+  const tarifas = itens.filter(i => i.sub === 'Tarifas do banco');
   if (tarifas.length) al.push(['', 'Tarifas do banco', 'Tarifas do banco: ' + fmt(sum(tarifas)), 'Vale ver se dá para trocar de pacote ou de banco.']);
-  if (PRO()) historicoAlertas(a).forEach(x => al.push(x));    // comparações com os meses salvos
+  if (PRO() && !on) historicoAlertas(a).forEach(x => al.push(x));    // comparações com os meses salvos
   $('#res-alertas').innerHTML = !al.length ? '<div class="sub">Nada fora do comum.</div>' : PRO()
     ? al.map(([t, , b, d]) => '<div class="alert ' + t + '"><b>' + esc(b) + '</b>' + d + '</div>').join('')
     : '<div class="sub" style="margin-bottom:6px">Encontramos <b>' + al.length + ' ponto(s) de atenção</b> nesta fatura:</div>' +
@@ -890,12 +997,9 @@ function renderResultado(){
   $('#res-kpis').hidden = !PRO();
   $('#kpis-trava').hidden = PRO();
   $('#kpis-trava').innerHTML = trava('4 indicadores da sua fatura', 'Ticket médio · ' + peq.length + ' compras pequenas · ' + parc.length + ' parcela(s) · ' + assin.length + ' assinatura(s) e tarifa(s): quanto cada um pesa no mês.', true);
-  $('#card-meta').hidden = !PRO();
-  $('#meta-trava').hidden = PRO();
-  $('#meta-trava').innerHTML = trava('Meta do mês', 'Defina quanto quer gastar e acompanhe fatura a fatura se está dentro.', true);
-  $('#meta-edit').innerHTML = metaHTML('r');
-  ligarMeta('r', v => renderMeta(total, v));
-  renderMeta(total);
+  // meta: o resumo do mês inteiro (em "Todos"); editar fica na aba Metas
+  $('#card-meta').hidden = !!on;
+  if (!on) $('#card-meta').innerHTML = '<h3>Meta do mês · ' + ymNome(a.mes) + '</h3>' + resumoMetas(a) + '<div class="row" style="margin-top:10px"><button type="button" data-ir="meta">' + (metaSalva() || Object.keys(metasSetor()).length ? 'Editar metas' : 'Definir metas') + '</button></div>';
 
   // salvar mês: novo, juntar ao que já está salvo ou substituir; com vários meses, salvar todos de uma vez
   if (a.salvo) {
@@ -976,32 +1080,83 @@ function ligarFluxo(root){
     renderTudo();
   });
 }
+function rosca(ps, total){
+  if (!ps.length || !(total > 0)) return '';
+  const pos = r2(sum(ps, p => p[1].total)); let acc = 0;
+  const arcos = ps.map(([id, s]) => { const f = s.total / pos * 100, c = '<circle r="15.915" cx="21" cy="21" fill="none" stroke="' + SET[id].cor + '" stroke-width="6" stroke-dasharray="' + Math.max(f - .4, .1) + ' ' + (100 - Math.max(f - .4, .1)) + '" stroke-dashoffset="' + (25 - acc) + '"></circle>'; acc += f; return c; }).join('');
+  const leg = ps.slice(0, 6).map(([id, s]) => '<div class="dl"><span><i style="background:' + SET[id].cor + '"></i>' + esc(SET[id].nome) + '</span><b>' + pc(s.total / pos) + '</b></div>').join('') +
+    (ps.length > 6 ? '<div class="dl"><span class="mut">+' + (ps.length - 6) + ' setores</span><b>' + pc(sum(ps.slice(6), p => p[1].total) / pos) + '</b></div>' : '');
+  return '<div class="donut-wrap"><svg viewBox="0 0 42 42" role="img" aria-label="Divisão do gasto por setor"><circle r="15.915" cx="21" cy="21" fill="none" stroke="var(--s3)" stroke-width="6"></circle>' + arcos +
+    '<text x="21" y="20" text-anchor="middle" font-size="4" fill="#a7adba">total</text><text x="21" y="25.5" text-anchor="middle" font-size="5" font-weight="700" fill="#eef0f4">' + fmtCurto(total) + '</text></svg><div>' + leg + '</div></div>';
+}
+const fmtCurto = v => v >= 10000 ? 'R$ ' + (v / 1000).toFixed(v >= 100000 ? 0 : 1).replace('.', ',') + ' mil' : 'R$ ' + Math.round(v).toLocaleString('pt-BR');
 const kpi = (l, v, s) => '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>';
 // bloco "disponível no Completo": diz o que tem ali e leva para a página de planos
 const trava = (titulo, texto, cartao) => '<div class="lock' + (cartao ? ' card' : '') + '" style="margin-top:' + (cartao ? '0' : '10px') + '">🔒 <b>' + esc(titulo) + '</b><div class="sub" style="margin-top:4px">' + esc(texto) + '</div>' +
   '<div class="row" style="margin-top:10px"><button type="button" class="pri" data-ir="dados">Desbloquear no Completo</button></div></div>';
-// meta do mês: só vale depois de tocar em "Salvar meta"; a tela mostra se está salva e desde quando
+// metas: total do mês e por setor. Só valem depois de "Salvar metas"; a tela mostra se estão salvas e desde quando
 const metaSalva = () => parseFloat(ls.get('meta', '')) || 0;
-const statusMeta = () => { const v = metaSalva(), em = ls.get('metaEm', ''); return v ? '<span class="green">✓ Meta salva: <b>' + fmt(v) + '</b>' + (em ? ' em ' + em.split('-').reverse().join('/') : '') + '</span>' : 'Nenhuma meta salva ainda.'; };
-function metaHTML(p){
-  return '<div class="row"><input id="' + p + '-meta" type="number" inputmode="decimal" min="0" step="50" placeholder="Quanto quer gastar por mês?" aria-label="Meta mensal" value="' + (metaSalva() || '') + '">' +
-    '<button type="button" class="pri" id="' + p + '-salvar-meta" style="flex:0 0 auto">Salvar meta</button></div><div class="sub" id="' + p + '-meta-msg" style="margin-top:6px">' + statusMeta() + '</div>';
+const metasSetor = () => ls.get('metaSetores', {}) || {};
+const corUso = p => p > 1 ? 'var(--red)' : p > .85 ? 'var(--amber)' : 'var(--green)';
+// uma linha de meta: nome, barra (gasto ÷ meta) e quanto passou ou sobra
+function linhaMeta(rot, gasto, meta){
+  const p = meta ? gasto / meta : 0;
+  return '<div class="mrow"><div class="nm">' + rot + '</div><div class="bar"><i style="width:' + Math.min(p, 1) * 100 + '%;background:' + corUso(p) + '"></i></div>' +
+    '<div class="amt"><b>' + fmt(gasto) + '</b> <span class="mut">de ' + fmt(meta) + '</span> <span class="' + (p > 1 ? 'red' : 'green') + '">' + (p > 1 ? '+' + fmt(gasto - meta) : pc(p)) + '</span></div></div>';
 }
-function ligarMeta(p, aoDigitar){
-  const inp = $('#' + p + '-meta'), msg = $('#' + p + '-meta-msg');
-  inp.oninput = () => { const v = parseFloat(inp.value) || 0; msg.innerHTML = v === metaSalva() ? statusMeta() : '<span class="amber">Ainda não salva.</span> Toque em "Salvar meta".'; if (aoDigitar) aoDigitar(v); };
-  $('#' + p + '-salvar-meta').onclick = () => {
-    const v = parseFloat(inp.value);
-    if (!(v > 0)) { msg.innerHTML = '<span class="red">Digite um valor maior que zero.</span>'; return; }
-    ls.set('meta', String(v)); ls.set('metaEm', new Date().toISOString().slice(0, 10));
+// como o mês está contra as metas salvas (mês inteiro, todos os cartões)
+function resumoMetas(a){
+  const v = metaSalva(), ms = metasSetor(), total = r2(sum(a.itens)), ps = Object.fromEntries(porSetor(a.itens).map(([id, s]) => [id, s.total]));
+  const ids = SETORES.map(s => s.id).filter(id => ms[id] > 0);
+  if (!v && !ids.length) return '<div class="sub">Nenhuma meta salva ainda. Defina quanto quer gastar no mês e em cada setor.</div>';
+  const passou = ids.filter(id => (ps[id] || 0) > ms[id]);
+  return (v ? linhaMeta('<b>Total do mês</b>', total, v) + '<div class="sub" style="margin:2px 0 8px">' + (total > v ? 'Passou ' + fmt(total - v) + ' da meta.' : 'Sobram ' + fmt(v - total) + ' até a meta.') + '</div>' : '') +
+    ids.map(id => linhaMeta(SET[id].ico + ' ' + esc(SET[id].nome), r2(ps[id] || 0), ms[id])).join('') +
+    (ids.length ? '<div class="sub" style="margin-top:8px">' + (passou.length ? '<span class="red">' + passou.length + (passou.length === 1 ? ' setor passou' : ' setores passaram') + ' da meta.</span>' : '<span class="green">Todos os setores dentro da meta.</span>') + '</div>' : '');
+}
+// média de cada setor nos meses salvos: sugestão para a meta
+function mediasSetor(){
+  const meses = ls.get('meses', {}), yms = Object.keys(meses), out = {};
+  if (!yms.length) return out;
+  SETORES.forEach(s => { const t = sum(yms, y => (meses[y].setores || {})[s.id] || 0); if (t > 0) out[s.id] = r2(t / yms.length); });
+  return out;
+}
+function renderMetas(){
+  const el = $('#metas'), v = metaSalva(), ms = metasSetor(), med = mediasSetor(), em = ls.get('metaEm', ''), a = st.analise;
+  const meses = ls.get('meses', {}), yms = Object.keys(meses), mediaTotal = yms.length ? r2(sum(yms, y => meses[y].total) / yms.length) : 0;
+  el.innerHTML =
+    (a ? '<div class="card"><h3>Como está ' + ymNome(a.mes) + (a.parcial ? ' (parcial)' : '') + '</h3>' + resumoMetas(a) + '</div>' : '') +
+    '<div class="card"><h3>Meta do mês (total)</h3>' +
+      '<div class="mrow ed"><div class="nm"><b>Quanto quer gastar no mês</b>' + (mediaTotal ? '<span class="st mut">média dos meses salvos: ' + fmt(mediaTotal) + '</span>' : '') + '</div>' +
+      '<input id="mt-total" type="number" inputmode="decimal" min="0" step="50" placeholder="0,00" aria-label="Meta do mês" value="' + (v || '') + '"></div>' +
+    '</div>' +
+    '<div class="card"><h3>Meta por setor</h3><div class="sub" style="margin-bottom:6px">Deixe em branco o setor que não quer acompanhar.' + (Object.keys(med).length ? ' Ao lado, a média dos meses salvos.' : '') + '</div>' +
+      SETORES.map(s => '<div class="mrow ed"><div class="nm">' + s.ico + ' ' + esc(s.nome) + (med[s.id] ? '<span class="st mut">média ' + fmt(med[s.id]) + '</span>' : '') + '</div>' +
+        '<input type="number" inputmode="decimal" min="0" step="10" placeholder="—" data-meta-setor="' + s.id + '" aria-label="Meta de ' + esc(s.nome) + '" value="' + (ms[s.id] || '') + '"></div>').join('') +
+      '<div class="sub" id="mt-soma" style="margin-top:10px"></div>' +
+      (Object.keys(med).length ? '<div class="row" style="margin-top:8px"><button type="button" id="mt-media">Preencher vazios com a média</button></div>' : '') +
+    '</div>' +
+    '<div class="card salvar-metas"><div class="row"><button type="button" class="pri" id="mt-salvar">Salvar metas</button><button type="button" class="ghost" id="mt-limpar">Limpar</button></div>' +
+      '<div class="sub" id="mt-msg" style="margin-top:8px">' + (v || Object.keys(ms).length ? '<span class="green">✓ Metas salvas' + (em ? ' em ' + em.split('-').reverse().join('/') : '') + '.</span>' : 'Nenhuma meta salva ainda.') + '</div></div>';
+  const campos = [...el.querySelectorAll('[data-meta-setor]')];
+  const soma = () => {
+    const s = r2(sum(campos, c => parseFloat(c.value) || 0)), t = parseFloat($('#mt-total').value) || 0;
+    $('#mt-soma').innerHTML = s ? 'Os setores somam <b>' + fmt(s) + '</b>' + (t ? (s > t ? ' · <span class="amber">' + fmt(s - t) + ' acima da meta do mês</span>' : ' · ' + fmt(t - s) + ' livres na meta do mês') : '') : '';
+  };
+  const mudou = () => { soma(); $('#mt-msg').innerHTML = '<span class="amber">Alterações ainda não salvas.</span> Toque em "Salvar metas".'; };
+  el.querySelectorAll('input').forEach(i => i.oninput = mudou);
+  soma();
+  if ($('#mt-media')) $('#mt-media').onclick = () => { campos.forEach(c => { if (!c.value && med[c.dataset.metaSetor]) c.value = Math.round(med[c.dataset.metaSetor]); }); mudou(); };
+  $('#mt-limpar').onclick = () => { $('#mt-total').value = ''; campos.forEach(c => c.value = ''); mudou(); };
+  $('#mt-salvar').onclick = () => {
+    const t = parseFloat($('#mt-total').value) || 0, novo = {};
+    if ([$('#mt-total'), ...campos].some(c => c.value && !(parseFloat(c.value) >= 0))) { $('#mt-msg').innerHTML = '<span class="red">Confira os valores: use só números.</span>'; return; }
+    campos.forEach(c => { const x = r2(parseFloat(c.value) || 0); if (x > 0) novo[c.dataset.metaSetor] = x; });
+    if (t > 0) ls.set('meta', String(r2(t))); else ls.del('meta');
+    if (Object.keys(novo).length) ls.set('metaSetores', novo); else ls.del('metaSetores');
+    ls.set('metaEm', new Date().toISOString().slice(0, 10));
     renderTudo();
   };
-}
-function renderMeta(total, v = metaSalva()){
-  if (!v) { $('#meta-res').innerHTML = '<div class="sub">Salve uma meta para ver quanto do mês ela cobre.</div>'; return; }
-  const p = total / v;
-  $('#meta-res').innerHTML = '<div class="row" style="justify-content:space-between"><span>' + fmt(total) + ' de ' + fmt(v) + '</span><b class="' + (p > 1 ? 'red' : 'green') + '">' + pc(p) + '</b></div><div class="bar" style="margin-top:6px"><i style="width:' + Math.min(p, 1) * 100 + '%;background:' + (p > 1 ? 'var(--red)' : p > .85 ? 'var(--amber)' : 'var(--green)') + '"></i></div>' +
-    '<div class="sub" style="margin-top:6px">' + (p > 1 ? 'Passou ' + fmt(total - v) + ' da meta.' : 'Sobram ' + fmt(v - total) + '.') + '</div>';
 }
 function opcoesMes(sel){
   const out = [], [y, m] = sel.split('-').map(Number);
@@ -1097,11 +1252,13 @@ function corrigir(id, setor, sub){
 }
 function renderLanc(){
   const a = st.analise;
-  if (!a) { $('#filtros').innerHTML = ''; $('#lista').innerHTML = '<div class="sub">Nada analisado ainda.</div>'; return; }
-  const ps = porSetor(a.itens, vis);
+  if (!a) { $('#lanc-cartoes').innerHTML = ''; $('#filtros').innerHTML = ''; $('#lista').innerHTML = '<div class="sub">Nada analisado ainda.</div>'; return; }
+  const on = cartaoAtivo(a), itens = itensVistos(a), ps = porSetor(itens, vis);
+  $('#lanc-cartoes').innerHTML = filtroCartao(a, 'fila-cartoes-l'); ligarFiltroCartao('fila-cartoes-l');
+  if (on && st.filtro === 'entradas') st.filtro = '';
   if (st.filtro && !(st.filtro === 'entradas' && a.entradas.length) && !ps.some(p => p[0] === st.filtro)) st.filtro = '';    // filtro de outro plano (setor × grupo)
-  $('#filtros').innerHTML = '<button type="button" data-f="" class="' + (!st.filtro ? 'on' : '') + '">Todos ' + a.itens.length + '</button>' +
-    (a.entradas.length ? '<button type="button" data-f="entradas" class="' + (st.filtro === 'entradas' ? 'on' : '') + '">💰 Entradas ' + a.entradas.length + '</button>' : '') +
+  $('#filtros').innerHTML = '<button type="button" data-f="" class="' + (!st.filtro ? 'on' : '') + '">Todos ' + itens.length + '</button>' +
+    (a.entradas.length && !on ? '<button type="button" data-f="entradas" class="' + (st.filtro === 'entradas' ? 'on' : '') + '">💰 Entradas ' + a.entradas.length + '</button>' : '') +
     ps.map(([id, s]) => '<button type="button" data-f="' + id + '" class="' + (st.filtro === id ? 'on' : '') + '">' + SET[id].ico + ' ' + s.n + '</button>').join('');
   $('#filtros').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { st.filtro = b.dataset.f; renderLanc(); });
   if (st.filtro === 'entradas') {
@@ -1110,8 +1267,8 @@ function renderLanc(){
       es.map(e => '<div class="item"><span class="d">' + esc(e.desc) + '</span><span class="v green">' + fmt(e.valor) + '</span><span class="m">' + e.data.split('-').reverse().join('/') + ' · ' + esc(e.cartao) + '</span><span class="m" style="text-align:right"><span class="tag">' + esc(e.tipo) + '</span></span></div>').join('');
     return;
   }
-  const lista = a.itens.filter(i => !st.filtro || vis(i) === st.filtro).sort((x, y) => y.data.localeCompare(x.data));
-  $('#lista').innerHTML = (st.filtro ? '<div class="row" style="justify-content:space-between;margin-bottom:4px"><b>' + SET[st.filtro].ico + ' ' + esc(SET[st.filtro].nome) + '</b><b>' + fmt(sum(lista)) + '</b></div>' : '') + lista.map(itemHTML).join('');
+  const lista = itens.filter(i => !st.filtro || vis(i) === st.filtro).sort((x, y) => y.data.localeCompare(x.data));
+  $('#lista').innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:4px"><b>' + (st.filtro ? SET[st.filtro].ico + ' ' + esc(SET[st.filtro].nome) : on ? esc(on) : 'Todos os gastos') + (st.filtro && on ? ' <span class="mut" style="font-weight:400">· ' + esc(on) + '</span>' : '') + '</b><b>' + fmt(sum(lista)) + '</b></div>' + lista.map(itemHTML).join('');
   ligarItens($('#lista'));
 }
 
@@ -1125,10 +1282,9 @@ function renderHist(){
     return;
   }
   const meses = ls.get('meses', {}), yms = Object.keys(meses).sort();
-  const cartaoMeta = '<div class="card"><h3>Meta do mês</h3>' + metaHTML('h') + '</div>';
   if (!yms.length) {
-    el.innerHTML = cartaoMeta + '<div class="card"><b>Nenhum mês salvo ainda</b><div class="sub">Depois de analisar uma fatura ou extrato, toque em "Salvar mês". Dá para enviar vários meses de uma vez.</div></div>' + cartaoManual(meses);
-    ligarMeta('h'); ligarManual(); return;
+    el.innerHTML = '<div class="card"><b>Nenhum mês salvo ainda</b><div class="sub">Depois de analisar uma fatura ou extrato, toque em "Salvar mês". Dá para enviar vários meses de uma vez.</div></div>' + cartaoManual(meses);
+    ligarManual(); return;
   }
   const max = Math.max(...yms.map(y => meses[y].total)), media = sum(yms, y => meses[y].total) / yms.length, meta = parseFloat(ls.get('meta', '')) || 0;
   const W = 320, H = 150, bw = Math.min(40, (W - 20) / yms.length - 8), esc_y = v => H - 22 - v / Math.max(max, meta) * (H - 40);
@@ -1136,7 +1292,7 @@ function renderHist(){
     yms.map((y, i) => { const x = 10 + i * ((W - 20) / yms.length) + 4, t = meses[y].total, yy = esc_y(t); return '<rect x="' + x + '" y="' + yy + '" width="' + bw + '" height="' + (H - 22 - yy) + '" rx="4" fill="' + (meta && t > meta ? '#e0645a' : '#3fb27f') + '"/><text x="' + (x + bw / 2) + '" y="' + (H - 6) + '" fill="#a7adba" font-size="10" text-anchor="middle">' + ymNome(y) + '</text>'; }).join('') +
     (meta ? '<line x1="6" x2="' + (W - 6) + '" y1="' + esc_y(meta) + '" y2="' + esc_y(meta) + '" stroke="#e0a43f" stroke-dasharray="5 4" stroke-width="1.5"/>' : '') + '</svg>';
   const setoresUsados = SETORES.concat(SEM).filter(s => yms.some(y => meses[y].setores[s.id]));
-  el.innerHTML = cartaoMeta + '<div class="card hist"><h3>Total por mês</h3>' + svg + '<div class="sub" style="margin-top:6px">Média: <b>' + fmt(media) + '</b>' + (meta ? ' · meta ' + fmt(meta) + ' (linha tracejada)' : '') + '</div></div>' +
+  el.innerHTML = '<div class="card hist"><h3>Total por mês</h3>' + svg + '<div class="sub" style="margin-top:6px">Média: <b>' + fmt(media) + '</b>' + (meta ? ' · meta ' + fmt(meta) + ' (linha tracejada)' : '') + '</div></div>' +
     '<div class="card" style="overflow-x:auto"><h3>Por setor</h3><table><thead><tr><th>Setor</th>' + yms.map(y => '<th class="num">' + ymNome(y) + (meses[y].parcial ? '*' : '') + '</th>').join('') + '</tr></thead><tbody>' +
     setoresUsados.map(s => '<tr><td>' + s.ico + ' ' + esc(s.nome) + '</td>' + yms.map(y => '<td class="num">' + (meses[y].setores[s.id] ? fmt(meses[y].setores[s.id]) : '—') + '</td>').join('') + '</tr>').join('') +
     '<tr><td><b>Total</b></td>' + yms.map(y => '<td class="num"><b>' + fmt(meses[y].total) + '</b></td>').join('') + '</tr>' +
@@ -1147,7 +1303,7 @@ function renderHist(){
     '<div class="card"><h3>Meses salvos</h3>' + yms.slice().reverse().map(y => '<div class="file"><span>' + ymNome(y) + ' · ' + meses[y].n + ' lanç.</span><button type="button" class="ghost" data-del="' + y + '">Apagar</button></div>').join('') + '<div class="row" style="margin-top:10px"><button type="button" id="b-csv-meses">Baixar todos os meses (CSV)</button></div></div>' + cartaoManual(meses);
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const m = ls.get('meses', {}); delete m[b.dataset.del]; ls.set('meses', m); renderHist(); });
   $('#b-csv-meses').onclick = () => exportarMeses(ls.get('meses', {}));
-  ligarMeta('h'); ligarManual();
+  ligarManual();
 }
 // lançar à mão: um gasto em dinheiro ou uma entrada que não está em arquivo nenhum; vai para o mês da data
 const TIPOS_MANUAL = ['Salário e comissões', 'Pix recebido', 'Transferência recebida', 'Rendimentos', 'Depósito', 'Outras entradas'];
@@ -1187,13 +1343,13 @@ function setPlano(p){ st.plano = p; ls.set('plano', p); if (p === 'free') st.arq
 let confirmaApagar = 0;
 $('#b-apagar').onclick = () => {
   if (Date.now() - confirmaApagar > 4000) { confirmaApagar = Date.now(); $('#apagar-msg').innerHTML = '<span class="amber">Toque de novo em "Apagar tudo" para confirmar.</span>'; return; }
-  ['meses', 'regras', 'meta', 'metaEm'].forEach(ls.del); st.analise = null; st.lote = null; st.arquivos = []; st.metaSessao = ''; st.senhas = {};
+  ['meses', 'regras', 'meta', 'metaEm', 'metaSetores'].forEach(ls.del); st.analise = null; st.lote = null; st.arquivos = []; st.metaSessao = ''; st.senhas = {};
   $('#apagar-msg').innerHTML = '<span class="green">✓ Tudo apagado deste aparelho.</span>'; confirmaApagar = 0; addArquivos([]); renderTudo();
 };
 /* ---- backup: um arquivo .json com os meses, as correções e a meta ---- */
 $('#b-exportar').onclick = () => {
   if (!PRO()) { $('#apagar-msg').innerHTML = '<span class="amber">O backup é do Completo: no Grátis nada fica salvo.</span>'; return; }
-  const dados = { app: 'Plan-My-Hand', versao: 2, exportado: new Date().toISOString(), meses: ls.get('meses', {}), regras: ls.get('regras', {}), meta: ls.get('meta', '') };
+  const dados = { app: 'Plan-My-Hand', versao: 2, exportado: new Date().toISOString(), meses: ls.get('meses', {}), regras: ls.get('regras', {}), meta: ls.get('meta', ''), metaSetores: ls.get('metaSetores', {}) };
   baixarArquivo('planmyhand-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(dados, null, 1), 'application/json');
 };
 $('#b-importar').onclick = () => { if (!PRO()) { $('#apagar-msg').innerHTML = '<span class="amber">Importar backup é do Completo.</span>'; return; } $('#arquivo-backup').click(); };
@@ -1205,6 +1361,7 @@ $('#arquivo-backup').addEventListener('change', async e => {
     ls.set('meses', { ...ls.get('meses', {}), ...d.meses });              // o mês importado substitui o mesmo mês que já existir
     if (d.regras && typeof d.regras === 'object') ls.set('regras', { ...ls.get('regras', {}), ...d.regras });
     if (d.meta) { ls.set('meta', d.meta); ls.set('metaEm', new Date().toISOString().slice(0, 10)); }
+    if (d.metaSetores && typeof d.metaSetores === 'object') ls.set('metaSetores', d.metaSetores);
     $('#apagar-msg').innerHTML = '<span class="green">✓ Backup importado: ' + Object.keys(d.meses).length + ' mês(es).</span>';
     renderTudo();
   } catch (err) { $('#apagar-msg').innerHTML = '<span class="red">Não consegui importar: ' + esc(err.message || err) + '</span>'; }
@@ -1316,17 +1473,17 @@ async function baixarArquivo(nome, texto, tipo){
 }
 
 /* ======================= navegação ======================= */
-const ABAS = [['enviar','📄','Analisar'], ['resultado','📊','Resultado'], ['lanc','🧾','Lançam.'], ['hist','📈','Histórico'], ['dados','🗂','Dados']];
-function ir(p){ st.pagina = p; document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + p)); renderNav(); window.scrollTo(0, 0); }
+const ABAS = [['enviar','📄','Analisar'], ['resultado','📊','Resultado'], ['lanc','🧾','Lançam.'], ['meta','🎯','Metas'], ['hist','📈','Histórico'], ['dados','🗂','Dados']];
+function ir(p){ st.pagina = p; document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + p)); renderNav(); const ab = $('#nav .on'); if (ab) ab.scrollIntoView({ block: 'nearest', inline: 'nearest' }); window.scrollTo(0, 0); }
 function renderNav(){
   const sem = st.analise ? st.analise.itens.filter(i => i.setor === 'sem').length : 0;
-  $('#nav .in').innerHTML = ABAS.map(([id, ic, nome]) => '<button type="button" data-ir="' + id + '" class="' + (st.pagina === id ? 'on' : '') + '"' + (st.pagina === id ? ' aria-current="page"' : '') + '><span class="ic" aria-hidden="true">' + ic + '</span>' + nome + (id === 'resultado' && sem ? '<span class="dot">' + sem + '</span>' : '') + (id === 'hist' && !PRO() ? ' 🔒' : '') + '</button>').join('');
+  $('#nav').innerHTML = ABAS.map(([id, ic, nome]) => '<button type="button" data-ir="' + id + '" class="' + (st.pagina === id ? 'on' : '') + '"' + (st.pagina === id ? ' aria-current="page"' : '') + '><span class="ic" aria-hidden="true">' + ic + '</span>' + nome + (id === 'resultado' && sem ? '<span class="dot">' + sem + '</span>' : '') + (id === 'hist' && !PRO() ? ' 🔒' : '') + '</button>').join('');
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (b) ir(b.dataset.ir); });
 function renderTudo(){
   $('#priv-plano').textContent = 'Os meses que você salvar ficam só neste aparelho.';
   $('#arquivo').multiple = true;
-  renderResultado(); renderLanc(); renderHist(); renderNav();
+  renderResultado(); renderLanc(); renderMetas(); renderHist(); renderNav();
 }
 // ao abrir o app: os meses guardados aparecem no Resultado, cada um num botão
 function abrirSalvos(){
@@ -1345,8 +1502,14 @@ renderTudo(); ir('enviar');
 /* ======================= versão e novidades ======================= */
 // A cada atualização: subir a VERSAO e pôr no topo de NOVIDADES o que muda para quem usa (frases curtas).
 // O aviso aparece uma vez, na primeira abertura depois de atualizar. A mesma versão vai no build.gradle do APK.
-const VERSAO = '2.2.1', VERSAO_DATA = '2026-11-30';
+const VERSAO = '2.3.0', VERSAO_DATA = '2026-11-30';
 const NOVIDADES = [
+  { versao: '2.3.0', itens: [
+    'Novo visual: abas no topo, resumo do mês em destaque e gráfico de setores',
+    'Veja os gastos e lançamentos de um cartão de cada vez, ou todos juntos',
+    'Nova aba Metas: meta do mês e meta por setor, com botão Salvar metas',
+    'Histórico separado das metas',
+  ] },
   { versao: '2.2.1', itens: [
     'Fatura aberta vai para o mês dela, marcada como parcial',
     'Quando a fatura fechada chegar, junte ao mês e a marca de parcial sai',
