@@ -115,6 +115,12 @@ th{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.03em
 #nav button.on{color:var(--tx)}
 #nav button.on::before{content:"";position:absolute;top:0;left:22%;right:22%;height:2px;background:var(--blue)}
 #nav .dot{position:absolute;top:5px;left:calc(50% + 6px);min-width:16px;height:16px;border-radius:8px;background:var(--amber);color:#111;font-size:10px;font-weight:700;display:grid;place-items:center;padding:0 4px}
+/* aviso de novidades */
+.aviso-fundo{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.aviso-fundo[hidden]{display:none}
+.aviso{width:100%;max-width:520px;background:var(--s1);border:1px solid var(--bd);border-radius:18px;padding:18px}
+.aviso ul{margin:8px 0 14px;padding-left:20px;color:var(--tx2);font-size:14px}
+.aviso li{margin:5px 0}
 .spin{display:inline-block;width:16px;height:16px;border:2px solid var(--tx3);border-top-color:var(--blue);border-radius:50%;animation:g 1s linear infinite;vertical-align:-3px}
 @keyframes g{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
@@ -123,7 +129,7 @@ th{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.03em
 <body>
 <header><div class="top">
   <div class="logo" aria-hidden="true">◈</div>
-  <div><b>Plan-My-Hand</b><small>Leitura feita no seu celular</small></div>
+  <div><b>Plan-My-Hand</b><small>Leitura feita no seu celular · <span id="versao-topo"></span></small></div>
 </div></header>
 
 <main class="wrap">
@@ -202,7 +208,11 @@ th{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.03em
     <input id="arquivo-backup" type="file" accept=".json,application/json" hidden>
     <div class="sub" id="apagar-msg" style="margin-top:8px"></div>
   </div>
+  <div class="card" id="versao-info"></div>
 </section>
+
+<!-- aviso de atualização: aparece uma vez quando o app abre numa versão nova -->
+<div id="novidades" class="aviso-fundo" hidden><div class="aviso" role="dialog" aria-modal="true" aria-labelledby="novidades-titulo"></div></div>
 </main>
 
 <nav id="nav" aria-label="Seções"><div class="in"></div></nav>
@@ -1219,6 +1229,40 @@ function renderTudo(){
   renderResultado(); renderLanc(); renderHist(); renderNav();
 }
 renderTudo(); ir('enviar');
+
+/* ======================= versão e novidades ======================= */
+// A cada atualização: subir a VERSAO e pôr no topo de NOVIDADES o que muda para quem usa (frases curtas).
+// O aviso aparece uma vez, na primeira abertura depois de atualizar. A mesma versão vai no build.gradle do APK.
+const VERSAO = '2.1.0', VERSAO_DATA = '2026-11-30';
+const NOVIDADES = [
+  { versao: '2.1.0', itens: [
+    'Extrato do banco: veja quanto entrou, quanto saiu e quanto sobrou no mês',
+    'Envie faturas e extratos de vários meses de uma vez: cada um vai para o seu mês',
+    'Pix para você mesmo e pagamento de fatura ficam fora dos gastos',
+    'Junte uma fatura nova a um mês já salvo, sem repetir lançamentos',
+    'Meta do mês com botão "Salvar meta"',
+    'Número da versão no topo do app',
+  ] },
+];
+const dataBR = d => d.split('-').reverse().join('/');
+$('#versao-topo').textContent = 'v' + VERSAO;
+$('#versao-info').innerHTML = '<h3>Versão</h3><div class="sub">Plan-My-Hand <b>' + VERSAO + '</b>, de ' + dataBR(VERSAO_DATA) + '.</div>' +
+  (NOVIDADES[0] ? '<div class="sub" style="margin-top:8px">Novidades desta versão:</div><ul class="sub" style="margin:4px 0 0;padding-left:18px">' + NOVIDADES[0].itens.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '');
+(function avisoNovidades(){
+  const vista = ls.get('versaoVista', null);
+  ls.set('versaoVista', VERSAO);
+  if (vista === VERSAO) return;
+  const nov = NOVIDADES.find(n => n.versao === VERSAO); if (!nov) return;
+  const caixa = $('#novidades');
+  // sem versão anterior registrada (instalação nova ou app de antes deste aviso): título neutro
+  caixa.querySelector('.aviso').innerHTML = '<h3 id="novidades-titulo" style="margin-bottom:4px">✨ ' + (vista ? 'Atualizado para a versão ' : 'Plan-My-Hand versão ') + VERSAO + '</h3><div class="sub">' + (vista ? 'O que mudou:' : 'Novidades:') + '</div><ul>' + nov.itens.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' +
+    '<div class="row"><button type="button" class="pri" id="b-novidades">Entendi</button></div>';
+  caixa.hidden = false;
+  const fechar = () => { caixa.hidden = true; };
+  $('#b-novidades').onclick = fechar;
+  caixa.onclick = e => { if (e.target === caixa) fechar(); };
+  $('#b-novidades').focus();
+})();
 // no Safari do iPhone, antes de instalar: mostra como adicionar à Tela de Início
 $('#instalar-ios').hidden = !(IOS && !INSTALADO && !window.Capacitor);
 
