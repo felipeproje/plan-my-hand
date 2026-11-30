@@ -88,6 +88,13 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .tag.user{color:var(--green-s);border-color:var(--green)}
 .filtros{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
 .filtros::-webkit-scrollbar{display:none}
+/* "ver detalhes": o que é conferência ou explicação fica recolhido */
+.det{margin-top:10px;font-size:13px;color:var(--tx2)}
+.det summary{cursor:pointer;color:var(--blue-s);list-style:none;min-height:32px;display:flex;align-items:center}
+.det summary::-webkit-details-marker{display:none}
+.det summary::before{content:"▸";margin-right:6px}
+.det[open] summary::before{content:"▾"}
+.det>div{margin-top:4px}
 .filtros button{flex:0 0 auto;border-radius:999px;min-height:36px;padding:5px 13px;font-size:13.5px;color:var(--tx2)}
 .filtros button.on{background:var(--blue);border-color:var(--blue);color:#fff}
 /* trava do plano completo */
@@ -148,7 +155,8 @@ th{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.03em
   </label>
   <input id="arquivo" type="file" accept=".pdf,.xlsx,.xls,.csv,.ofx,application/pdf" hidden>
   <div class="card files" id="lista-arquivos" hidden></div>
-  <div class="row" style="margin-top:10px"><button type="button" class="pri" id="b-analisar" disabled>Analisar</button></div>
+  <div class="row" style="margin-top:10px"><button type="button" class="pri" id="b-analisar-salvar" disabled>Analisar e salvar</button><button type="button" id="b-analisar" disabled>Só analisar</button></div>
+  <div class="sub" style="margin-top:6px">"Analisar e salvar" guarda cada mês neste aparelho: ao abrir o app de novo, os meses estão lá.</div>
   <div class="priv"><span aria-hidden="true">🔒</span><span>Sua fatura é lida <b>aqui no aparelho</b>. Nada é enviado para servidor. <span id="priv-plano"></span></span></div>
   <div class="card" style="margin-top:14px">
     <h3>Como funciona</h3>
@@ -165,8 +173,8 @@ th{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.03em
       <h3 id="res-titulo">Gasto da fatura</h3>
       <div class="big" id="res-total"></div>
       <div id="res-chips" class="row" style="gap:6px"></div>
-      <div class="sub" id="res-selo" style="margin-top:10px"></div>
-      <div class="note" id="res-conf"></div>
+      <div class="sub" id="res-selo" style="margin-top:8px"></div>
+      <details class="det" id="res-det"><summary>Ver conferência dos arquivos</summary><div id="res-conf"></div></details>
     </div>
     <div class="card" id="card-fluxo"></div>
     <div class="card"><h3>Para onde foi</h3><div id="res-setores"></div></div>
@@ -619,8 +627,11 @@ function categoriza(desc, dica){
   return { setor:'sem', sub:'', origem: parecePessoa(desc) ? 'pessoa' : 'regra' };
 }
 
-async function analisar(){
-  const btn = $('#b-analisar'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Lendo o arquivo…';
+// salvar = true: grava cada mês ("juntar", sem repetir). Quando a senha do PDF é pedida no meio, a nova tentativa repete a escolha.
+async function analisar(salvar){
+  if (typeof salvar === 'boolean') st.salvarAoAnalisar = salvar; else salvar = !!st.salvarAoAnalisar;
+  const btn = $(salvar ? '#b-analisar-salvar' : '#b-analisar');
+  $('#b-analisar').disabled = $('#b-analisar-salvar').disabled = true; btn.innerHTML = '<span class="spin"></span> Lendo o arquivo…';
   $('#lista-arquivos').querySelectorAll('.alert').forEach(x => x.remove());    // avisos da tentativa anterior
   try {
     const partes = [];
@@ -649,11 +660,18 @@ async function analisar(){
     st.lote = Object.fromEntries(Object.keys(porMes).sort().map(ym => [ym, montaAnalise(porMes[ym], ym)]));
     st.analise = st.lote[Object.keys(st.lote).pop()];      // abre no mês mais recente
     st.filtro = '';
+    if (salvar) {
+      const feitos = Object.entries(st.lote).map(([ym, a]) => { gravaMes(ym, a, 'juntar'); return ymNome(ym); });
+      st.msgSalvo = '✓ ' + (feitos.length === 1 ? feitos[0] + ' salvo' : feitos.length + ' meses salvos (' + feitos.join(', ') + ')') + ' neste aparelho.';
+    }
     renderTudo(); ir('resultado');
   } catch (e) {
     if (e.pedeSenha) pedirSenha(e.arquivo, e.senhaErrada);
     else alertaEnvio(e.message || String(e));
-  } finally { btn.disabled = !st.arquivos.length; btn.textContent = 'Analisar'; }
+  } finally {
+    $('#b-analisar').disabled = $('#b-analisar-salvar').disabled = !st.arquivos.length;
+    $('#b-analisar').textContent = 'Só analisar'; $('#b-analisar-salvar').textContent = 'Analisar e salvar';
+  }
 }
 // junta os arquivos de um mês numa análise: gastos (cartão e conta), entradas e o que fica fora da conta
 let seqId = 0;
@@ -699,7 +717,7 @@ function addArquivos(fl){
   el.innerHTML = st.arquivos.map((f, i) => '<div class="file"><span>📄 ' + esc(f.name) + '</span><button type="button" class="ghost" data-rm="' + i + '" aria-label="Remover ' + esc(f.name) + '">✕</button></div>').join('') +
     (PRO() ? '<div class="sub" style="margin-top:6px">No Completo você junta o extrato da conta e a fatura de cada cartão do mesmo mês.</div>' : (novos.length > 1 ? '<div class="note">No Grátis é um arquivo por vez. <b>No Completo</b> você junta o extrato e todos os cartões.</div>' : ''));
   el.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { st.arquivos.splice(+b.dataset.rm, 1); addArquivos([]); });
-  $('#b-analisar').disabled = !st.arquivos.length;
+  $('#b-analisar').disabled = $('#b-analisar-salvar').disabled = !st.arquivos.length;
   if (!fl.length) return;
 }
 $('#arquivo').addEventListener('change', e => { addArquivos(PRO() ? e.target.files : e.target.files); e.target.value = ''; });
@@ -707,7 +725,8 @@ const drop = $('#drop');
 ['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => addArquivos(e.dataTransfer.files));
-$('#b-analisar').addEventListener('click', analisar);
+$('#b-analisar').addEventListener('click', () => analisar(false));
+$('#b-analisar-salvar').addEventListener('click', () => analisar(true));
 
 /* ======================= resultado ======================= */
 function porSetor(itens, chaveDe = i => i.setor){
@@ -721,62 +740,79 @@ function renderResultado(){
   if (!a) return;
   const total = r2(sum(a.itens));
   const n = a.itens.length;
-  // arquivos de vários meses: um botão por mês para ver cada um
+  // vários meses (arquivos de meses diferentes ou meses salvos): um botão por mês; a fila fica parada no mês tocado
   const lote = st.lote ? Object.keys(st.lote) : [];
   $('#res-meses').hidden = lote.length < 2;
   if (lote.length > 1) {
-    $('#res-meses').innerHTML = '<h3>' + lote.length + ' meses nos arquivos</h3><div class="sub" style="margin-bottom:8px">O app separou cada fatura e cada parte do extrato no seu mês. Toque para ver cada um.</div>' +
-      '<div class="filtros">' + lote.map(ym => '<button type="button" data-mes="' + ym + '" class="' + (st.lote[ym] === a ? 'on' : '') + '">' + ymNome(ym) + '</button>').join('') + '</div>';
-    $('#res-meses').querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { st.analise = st.lote[b.dataset.mes]; st.filtro = ''; renderTudo(); });
+    $('#res-meses').innerHTML = '<h3>Meses</h3><div class="filtros">' + lote.map(ym => '<button type="button" data-mes="' + ym + '" class="' + (st.lote[ym] === a ? 'on' : '') + '">' + ymNome(ym) + '</button>').join('') + '</div>';
+    const fila = $('#res-meses .filtros'), on = fila.querySelector('.on');
+    if (on) fila.scrollLeft = on.offsetLeft - fila.clientWidth / 2 + on.offsetWidth / 2;
+    fila.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { st.analise = st.lote[b.dataset.mes]; st.filtro = ''; renderTudo(); });
   }
-  const temExtrato = a.arquivos.some(f => f.tipo === 'extrato'), temCartao = a.arquivos.some(f => f.tipo === 'fatura');
+  const temExtrato = a.entradas.length > 0 || a.arquivos.some(f => f.tipo === 'extrato'), temCartao = a.itens.some(i => !i.conta) || a.arquivos.some(f => f.tipo === 'fatura');
   $('#res-titulo').textContent = (temExtrato ? 'Gastos do mês · ' : 'Gasto da fatura · ') + ymNome(a.mes);
   $('#res-total').textContent = fmt(total);
   const sem = a.itens.filter(i => i.setor === 'sem');
-  $('#res-chips').innerHTML = '<span class="chip">' + n + (n === 1 ? ' gasto' : ' gastos') + '</span>' + (a.entradas.length ? '<span class="chip green">' + a.entradas.length + (a.entradas.length === 1 ? ' entrada' : ' entradas') + '</span>' : '') + (a.arquivos.length > 1 ? '<span class="chip">' + a.arquivos.length + ' arquivos</span>' : '') + (sem.length ? '<span class="chip amber">' + sem.length + ' sem categoria</span>' : '<span class="chip green">tudo categorizado</span>');
-  // conferência: fatura com o total impresso; extrato com o saldo (inicial + movimentações = final)
+  $('#res-chips').innerHTML = (a.salvo ? '<span class="chip">salvo</span>' : '') + (sem.length ? '<span class="chip amber">' + sem.length + ' sem categoria</span>' : '<span class="chip green">tudo categorizado</span>');
+  // conferência (recolhida): fatura com o total impresso; extrato com o saldo (inicial + movimentações = final)
   const trocar = (f, para) => f.ofx ? '' : ' <button type="button" class="ghost" data-tipo="' + esc(f.nome) + '|' + para + '" style="min-height:30px;padding:2px 10px;font-size:12.5px">Ler como ' + para + '</button>';
+  const pagFat = a.movs.filter(m => m.motivo === 'Pagamento de fatura do cartão');
+  const pagto = a.ignorados.filter(i => i.motivo === 'pagamento da fatura'), valorPagto = pagto.length ? Math.abs(sum(pagto)) : sum(pagFat);
+  $('#res-det').hidden = !a.arquivos.length;
   $('#res-conf').innerHTML = a.arquivos.map(f => {
     if (f.tipo === 'extrato') {
       const conf = f.saldoIni != null && f.saldoFim != null
         ? (Math.abs(f.saldoIni + f.soma - f.saldoFim) < .01 ? ' <span class="green">✓ confere com o saldo</span>' : ' <span class="amber">— não fecha com o saldo (diferença de ' + fmt(f.saldoIni + f.soma - f.saldoFim) + ')</span>')
         : '';
-      return '<div>🏦 ' + esc(f.nome) + (f.parcial ? ' (só a parte deste mês)' : '') + ': lido como <b>extrato</b>, ' + f.n + ' movimentações. Entrou <b>' + fmt(f.entradas) + '</b>, saiu <b>' + fmt(f.saidas) + '</b>.' + conf + trocar(f, 'fatura') + '</div>';
+      return '<div>🏦 ' + esc(f.nome) + (f.parcial ? ' (só a parte deste mês)' : '') + ': extrato, ' + f.n + ' movimentações.' + conf + trocar(f, 'fatura') + '</div>';
     }
-    if (f.totalDoc == null) return '<div>📄 ' + esc(f.nome) + ': li <b>' + fmt(f.soma) + '</b> em ' + f.n + ' lançamentos. Não achei o total impresso para conferir.' + trocar(f, 'extrato') + '</div>';
+    if (f.totalDoc == null) return '<div>📄 ' + esc(f.nome) + ': ' + fmt(f.soma) + ' em ' + f.n + ' lançamentos (sem total impresso para conferir).' + trocar(f, 'extrato') + '</div>';
     const ok = Math.abs(f.totalDoc - f.soma) < .01;
-    return '<div>📄 ' + esc(f.nome) + ': li <b>' + fmt(f.soma) + '</b>; a fatura diz <b>' + fmt(f.totalDoc) + '</b> ' + (ok ? '<span class="green">✓ confere</span>' : '<span class="amber">— diferença de ' + fmt(f.soma - f.totalDoc) + '</span>' + trocar(f, 'extrato')) + '</div>';
-  }).join('') + (a.ignorados.length ? '<div class="mut" style="margin-top:6px">Fora da conta (não é gasto): ' + a.ignorados.map(i => esc(i.desc.slice(0, 24)) + ' ' + fmt(i.valor)).join(' · ') + '. Pagamentos e créditos reduzem o valor a pagar, mas não o que você gastou.</div>' : '');
+    return '<div>📄 ' + esc(f.nome) + ': ' + fmt(f.soma) + (ok ? ' <span class="green">✓ confere com a fatura</span>' : ' <span class="amber">— a fatura diz ' + fmt(f.totalDoc) + '</span>' + trocar(f, 'extrato')) + '</div>';
+  }).join('') + (valorPagto ? '<div class="mut" style="margin-top:6px">Pagamento de fatura de ' + fmt(valorPagto) + ' fica fora dos gastos.</div>' : '');
 
-  // selo: estornos, possíveis cobranças duplas e pagamento da fatura (que fica fora da conta)
+  // selo: só aparece quando há algo para olhar
   const nEst = a.itens.filter(i => i.valor < 0).length, dup = grupoRepetidas(a.itens).length;
-  const pagFat = a.movs.filter(m => m.motivo === 'Pagamento de fatura do cartão');
-  const pagto = a.ignorados.filter(i => i.motivo === 'pagamento da fatura'), valorPagto = pagto.length ? Math.abs(sum(pagto)) : sum(pagFat);
-  const achados = [nEst && (nEst === 1 ? '1 estorno' : nEst + ' estornos'), dup && (dup === 1 ? '1 possível cobrança dupla' : dup + ' possíveis cobranças duplas')].filter(Boolean);
-  $('#res-selo').innerHTML = (achados.length ? '<b>Encontrados:</b> ' + achados.join(' e ') + '.' : '<b>Nenhum estorno nem cobrança dupla.</b>') + (valorPagto ? ' Pagamento de fatura de ' + fmt(valorPagto) + ' ficou fora da conta.' : '');
+  const achados = [dup && (dup === 1 ? '1 possível cobrança dupla' : dup + ' possíveis cobranças duplas'), nEst && (nEst === 1 ? '1 estorno' : nEst + ' estornos')].filter(Boolean);
+  $('#res-selo').hidden = !achados.length;
+  $('#res-selo').innerHTML = achados.length ? '⚠ ' + achados.join(' · ') : '';
 
-  // extrato: entradas × gastos, e o que só mudou de lugar (pagar a fatura, investir, passar entre contas)
+  // extrato: renda × gastos. Saldo não diz nada para quem passa o dinheiro para outra conta; o que importa é quanto entrou de renda e quanto foi gasto
   $('#card-fluxo').hidden = !temExtrato;
   if (temExtrato) {
-    const ent = r2(sum(a.entradas)), gConta = r2(sum(a.itens.filter(i => i.conta))), gCartao = r2(total - gConta), sobra = r2(ent - total);
-    const porTipo = {}; a.entradas.forEach(e => porTipo[e.tipo] = (porTipo[e.tipo] || 0) + e.valor);
-    const linha = (rot, v, cls, b) => '<div class="row" style="justify-content:space-between;margin-top:6px"><span>' + rot + '</span>' + (b ? '<b class="' + cls + '" style="text-align:right">' : '<span class="' + cls + '" style="text-align:right">') + v + (b ? '</b>' : '</span>') + '</div>';
+    const cfg = cfgRenda(), daRenda = a.entradas.filter(e => ehRenda(e, cfg)), outras = a.entradas.filter(e => !ehRenda(e, cfg));
+    const renda = r2(sum(daRenda)), gConta = r2(sum(a.itens.filter(i => i.conta))), gCartao = r2(total - gConta), sobra = r2(renda - total), uso = renda > 0 ? total / renda : 1;
+    const linha = (rot, v, cls) => '<div class="row" style="justify-content:space-between;margin-top:6px"><span>' + rot + '</span><b class="' + cls + '" style="text-align:right">' + v + '</b></div>';
     const aplic = a.movs.filter(m => m.motivo === 'Aplicação em investimento'), resg = a.movs.filter(m => m.motivo === 'Resgate de investimento');
     const entreContas = a.movs.filter(m => m.motivo === 'Transferência entre minhas contas');
-    $('#card-fluxo').innerHTML = '<h3>Entradas e saídas · ' + ymNome(a.mes) + '</h3>' +
-      linha('💰 Entradas', fmt(ent), 'green', true) +
-      linha('💸 Gastos', fmt(total), '', true) +
-      '<div class="sub" style="text-align:right">' + (gCartao ? 'cartão ' + fmt(gCartao) + ' · ' : '') + 'conta ' + fmt(gConta) + '</div>' +
-      '<div style="border-top:1px solid var(--bd);margin-top:8px;padding-top:2px">' + linha(sobra >= 0 ? '<b>Sobrou</b>' : '<b>Faltou</b>', fmt(Math.abs(sobra)), sobra >= 0 ? 'green' : 'red', true) + '</div>' +
-      (Object.keys(porTipo).length ? '<div class="sub" style="margin-top:8px">Entradas: ' + Object.entries(porTipo).sort((x, y) => y[1] - x[1]).map(([t, v]) => esc(t) + ' ' + fmt(v)).join(' · ') + '</div>' : '') +
-      (pagFat.length ? '<div class="note">💳 <b>Pagamento de fatura: ' + fmt(sum(pagFat)) + '.</b> ' + (temCartao ? 'Não entra de novo nos gastos: as compras do cartão já estão contadas.' : 'Não entra nos gastos. Envie também a fatura do cartão para ver em que esse dinheiro foi gasto' + (PRO() ? '.' : ' (juntar arquivos é do Completo).')) + '</div>' : '') +
-      (aplic.length || resg.length ? '<div class="note">📈 <b>Investimentos:</b> ' + [aplic.length && 'aplicou ' + fmt(sum(aplic)), resg.length && 'resgatou ' + fmt(sum(resg))].filter(Boolean).join(' e ') + '. Fica fora da conta: é seu dinheiro mudando de lugar.</div>' : '') +
-      (entreContas.length ? '<div class="note">↔ <b>Entre suas contas: ' + fmt(sum(entreContas)) + '</b>, fora da conta.</div>' : '') +
-      (PRO()
-        ? (a.entradas.length ? '<h3 style="margin-top:14px">Cada entrada</h3>' + a.entradas.slice().sort((x, y) => y.valor - x.valor).map(entradaHTML).join('') : '') +
-          (a.movs.length ? '<h3 style="margin-top:14px">Fora da conta</h3>' + a.movs.map(movHTML).join('') : '')
-        : trava('Veja cada entrada', 'De quem veio cada Pix e transferência, e marque o que é só dinheiro passando entre suas contas.'));
+    const fontes = !cfg ? fontesDeEntrada() : [];
+    const pergunta = !cfg && fontes.length
+      ? '<div class="note" style="margin:0 0 10px"><b>Sua renda vem de "' + esc(fontes[0].nome) + '"?</b><div style="margin-top:2px">Entrou em ' + fontes[0].n + (fontes[0].n === 1 ? ' mês' : ' meses') + '. Confirmando, o app separa a renda das outras entradas.</div>' +
+        '<div class="row" style="margin-top:8px"><button type="button" class="pri" id="renda-sim">Sim, é minha renda</button><button type="button" id="renda-editar">Escolher outra</button></div></div>'
+      : '';
+    const detalhes = [
+      gCartao && gConta ? 'Gastos: cartão ' + fmt(gCartao) + ' · conta ' + fmt(gConta) : '',
+      outras.length ? 'Outras entradas (fora da renda): ' + fmt(sum(outras)) : '',
+      pagFat.length ? 'Pagamento de fatura: ' + fmt(sum(pagFat)) + (temCartao ? ' (as compras já estão nos gastos)' : ' (envie a fatura do cartão para ver os gastos)') : '',
+      entreContas.length ? 'Entre suas contas: ' + fmt(sum(entreContas)) : '',
+      aplic.length ? 'Aplicou em investimento: ' + fmt(sum(aplic)) : '',
+      resg.length ? 'Resgatou de investimento: ' + fmt(sum(resg)) : '',
+    ].filter(Boolean);
+    $('#card-fluxo').innerHTML = '<h3>Renda e gastos · ' + ymNome(a.mes) + '</h3>' + pergunta +
+      linha('💰 ' + (cfg && !cfg.todas ? 'Renda' : 'Entradas'), fmt(renda), 'green') +
+      linha('💸 Gastos', fmt(total), '') +
+      '<div class="bar" style="margin-top:10px"><i style="width:' + Math.min(uso, 1) * 100 + '%;background:' + (uso > 1 ? 'var(--red)' : uso > .85 ? 'var(--amber)' : 'var(--green)') + '"></i></div>' +
+      '<div class="row" style="justify-content:space-between;margin-top:10px"><b>' + (sobra >= 0 ? 'Sobrou da renda' : 'Gastou além da renda') + '</b><b class="' + (sobra >= 0 ? 'green' : 'red') + '" style="text-align:right">' + fmt(Math.abs(sobra)) + '</b></div>' +
+      (st.editandoRenda ? editorRenda() : '') +
+      '<details class="det" id="fluxo-det"' + (st.fluxoAberto ? ' open' : '') + '><summary>Ver detalhes</summary><div>' +
+        detalhes.map(t => '<div style="margin-top:4px">' + t + '</div>').join('') +
+        (cfg ? '<div class="row" style="margin-top:8px"><button type="button" id="renda-editar">Editar de onde vem a renda</button></div>' : '') +
+        (a.entradas.length ? '<h3 style="margin-top:14px">Cada entrada</h3>' + a.entradas.slice().sort((x, y) => y.valor - x.valor).map(entradaHTML).join('') : '') +
+        (a.movs.length ? '<h3 style="margin-top:14px">Fora da conta</h3>' + a.movs.map(movHTML).join('') : '') +
+      '</div></details>';
+    $('#fluxo-det').ontoggle = e => { st.fluxoAberto = e.target.open; };
     ligarFluxo($('#card-fluxo'));
+    ligarRenda($('#card-fluxo'), fontes);
   }
 
   // sem categoria: o lançamento sem dono. No Grátis a pessoa vê quais são; ajustar é do Completo.
@@ -847,18 +883,65 @@ function renderResultado(){
   renderMeta(total);
 
   // salvar mês: novo, juntar ao que já está salvo ou substituir; com vários meses, salvar todos de uma vez
+  if (a.salvo) {
+    // mês aberto do que está guardado: mudanças de categoria ou de entrada se gravam com "Salvar alterações"
+    $('#card-salvar').innerHTML = '<h3>Mês salvo</h3><div class="sub">Guardado neste aparelho. Se mudar alguma categoria ou entrada, salve as alterações.</div>' +
+      '<div class="row" style="margin-top:10px"><button type="button" class="pri" id="b-salvar-alt">Salvar alterações</button><button type="button" id="b-csv-atual">Baixar este mês (CSV)</button></div><div class="sub" id="salvo-msg" style="margin-top:8px"></div>';
+    $('#b-salvar-alt').onclick = () => { gravaMes(a.mes, a, 'substituir'); $('#salvo-msg').innerHTML = '<span class="green">✓ Alterações de ' + ymNome(a.mes) + ' salvas.</span>'; renderHist(); };
+    $('#b-csv-atual').onclick = () => exportarFatura(a);
+    return;
+  }
   $('#card-salvar').innerHTML = '<h3>Guardar este mês</h3><div class="row"><select id="mes-salvar" aria-label="Mês">' + opcoesMes(a.mes) + '</select></div>' +
     '<div id="salvar-botoes" style="margin-top:8px"></div>' +
     (lote.length > 1 ? '<div class="row" style="margin-top:8px"><button type="button" id="b-salvar-todos">Salvar os ' + lote.length + ' meses de uma vez</button></div>' : '') +
     '<div class="sub" id="salvo-msg" style="margin-top:8px">Fica guardado só neste aparelho.</div><div class="row" style="margin-top:10px"><button type="button" id="b-csv-atual">Baixar este mês (CSV)</button></div>';
   $('#mes-salvar').onchange = botoesSalvar; botoesSalvar();
+  if (st.msgSalvo) { $('#salvo-msg').innerHTML = '<span class="green">' + st.msgSalvo + '</span> Veja na aba Histórico.'; st.msgSalvo = ''; }
   if (lote.length > 1) $('#b-salvar-todos').onclick = salvarTodos;
   $('#b-csv-atual').onclick = () => exportarFatura(a);
-  document.querySelectorAll('#res-conf [data-tipo]').forEach(b => b.onclick = () => { const [nome, t] = b.dataset.tipo.split('|'); st.tipoForcado[nome] = t; analisar(); });
+  document.querySelectorAll('#res-conf [data-tipo]').forEach(b => b.onclick = () => { const [nome, t] = b.dataset.tipo.split('|'); st.tipoForcado[nome] = t; analisar(false); });
 }
+/* ---- renda: de onde vem o dinheiro do mês. O app sugere a entrada que mais se repete e a pessoa confirma ou edita ---- */
+const chaveRenda = desc => N(semOperacao(desc)).replace(/\b\d+\b/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ') || N(desc);
+const cfgRenda = () => ls.get('renda', null);       // null: ainda não perguntou · { fontes: [{ k, nome }] } · { todas: true }
+const ehRenda = (e, cfg = cfgRenda()) => !cfg || cfg.todas || cfg.fontes.some(f => f.k === chaveRenda(e.desc));
+// entradas da análise e dos meses salvos, agrupadas por quem pagou: em quantos meses aparece e quanto somou
+function fontesDeEntrada(){
+  const g = {}, add = (e, ym) => {
+    if (e.tipo === 'Rendimentos' || e.valor < 1) return;
+    const k = chaveRenda(e.desc), x = g[k] = g[k] || { k, nome: semOperacao(e.desc).replace(/\b\d{1,2}\/\d{1,2}\b/g, '').replace(/\s+/g, ' ').trim(), meses: new Set(), total: 0 };
+    x.meses.add(ym); x.total += e.valor;
+  };
+  Object.values(st.lote || {}).forEach(a => a.entradas.forEach(e => add(e, a.mes)));
+  Object.entries(ls.get('meses', {})).forEach(([ym, m]) => (m.listaEntradas || []).forEach(e => add(e, ym)));
+  return Object.values(g).map(x => ({ k: x.k, nome: x.nome, n: x.meses.size, total: x.total })).sort((x, y) => y.n - x.n || y.total - x.total);
+}
+function editorRenda(){
+  const cfg = cfgRenda(), fontes = fontesDeEntrada(), nomes = {};
+  ((cfg && cfg.fontes) || []).forEach(f => nomes[f.k] = f.nome);
+  return '<div class="note" style="margin:10px 0 0"><b>De onde vem sua renda?</b><div style="margin-top:2px">Marque as entradas que são renda (salário, comissão, pró-labore). Dá para mudar o nome.</div>' +
+    fontes.map(f => '<div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="checkbox" data-renda-k="' + esc(f.k) + '"' + (nomes[f.k] ? ' checked' : '') + ' style="min-height:0;width:20px;height:20px;flex:0 0 auto" aria-label="É renda">' +
+      '<input data-renda-nome="' + esc(f.k) + '" value="' + esc(nomes[f.k] || f.nome) + '" aria-label="Nome da renda" style="min-width:0"><span class="mut" style="flex:0 0 auto;font-size:12px">' + f.n + (f.n === 1 ? ' mês' : ' meses') + '</span></div>').join('') +
+    '<div class="row" style="margin-top:10px"><button type="button" class="pri" id="renda-salvar">Salvar</button><button type="button" id="renda-todas">Contar todas as entradas</button></div></div>';
+}
+function ligarRenda(root, fontes){
+  const sim = root.querySelector('#renda-sim');
+  if (sim) sim.onclick = () => { ls.set('renda', { fontes: [{ k: fontes[0].k, nome: fontes[0].nome }] }); renderTudo(); };
+  root.querySelectorAll('#renda-editar').forEach(b => b.onclick = () => { st.editandoRenda = true; st.fluxoAberto = false; renderTudo(); });
+  const salvar = root.querySelector('#renda-salvar');
+  if (salvar) salvar.onclick = () => {
+    const nome = k => [...root.querySelectorAll('[data-renda-nome]')].find(x => x.dataset.rendaNome === k).value.trim() || k;
+    const escolhidas = [...root.querySelectorAll('[data-renda-k]')].filter(c => c.checked).map(c => ({ k: c.dataset.rendaK, nome: nome(c.dataset.rendaK) }));
+    ls.set('renda', escolhidas.length ? { fontes: escolhidas } : { todas: true }); st.editandoRenda = false; renderTudo();
+  };
+  const todas = root.querySelector('#renda-todas');
+  if (todas) todas.onclick = () => { ls.set('renda', { todas: true }); st.editandoRenda = false; renderTudo(); };
+}
+const rendaDoMes = m => m.listaEntradas ? r2(sum(m.listaEntradas.filter(e => ehRenda(e)))) : m.entradas;
 // entradas e movimentações fora da conta (Completo): dá para mudar o que o app decidiu
 function entradaHTML(e){
-  return '<div class="item"><span class="d">' + esc(e.desc) + '</span><span class="v green">' + fmt(e.valor) + '</span><span class="m">' + e.data.split('-').reverse().join('/') + ' · ' + esc(e.tipo) + '</span>' +
+  const cfg = cfgRenda(), f = cfg && cfg.fontes && cfg.fontes.find(x => x.k === chaveRenda(e.desc));
+  return '<div class="item"><span class="d">' + esc(e.desc) + '</span><span class="v green">' + fmt(e.valor) + '</span><span class="m">' + e.data.split('-').reverse().join('/') + ' · ' + (f ? 'Renda: ' + esc(f.nome) : esc(e.tipo)) + '</span>' +
     '<span class="m" style="text-align:right"><button type="button" class="ghost" data-mover="' + e.id + '" style="min-height:30px;padding:2px 8px;font-size:12px">Entre minhas contas</button></span></div>';
 }
 function movHTML(m){
@@ -941,8 +1024,8 @@ function resumoMes(m){
 // grava a análise no mês: "juntar" soma ao que já existe e pula o que é igual (mesma data, valor e estabelecimento)
 function gravaMes(ym, a, modo){
   const meses = ls.get('meses', {}), velho = modo === 'juntar' ? meses[ym] : null;
-  const novosItens = a.itens.map(({ data, desc, valor, setor, sub, cartao }) => ({ data, desc, valor, setor, sub, cartao }));
-  const novasEnt = a.entradas.map(({ data, desc, valor, tipo, cartao }) => ({ data, desc, valor, tipo, cartao }));
+  const novosItens = a.itens.map(({ data, desc, valor, setor, sub, cartao, conta, manual }) => ({ data, desc, valor, setor, sub, cartao, conta, manual }));
+  const novasEnt = a.entradas.map(({ data, desc, valor, tipo, cartao, manual }) => ({ data, desc, valor, tipo, cartao, manual }));
   let add = 0, rep = 0;
   const junta = (base, novos) => {
     const cont = {}, k = x => x.data + '|' + x.valor + '|' + chave(x.desc);
@@ -1041,8 +1124,8 @@ function renderHist(){
     setoresUsados.map(s => '<tr><td>' + s.ico + ' ' + esc(s.nome) + '</td>' + yms.map(y => '<td class="num">' + (meses[y].setores[s.id] ? fmt(meses[y].setores[s.id]) : '—') + '</td>').join('') + '</tr>').join('') +
     '<tr><td><b>Total</b></td>' + yms.map(y => '<td class="num"><b>' + fmt(meses[y].total) + '</b></td>').join('') + '</tr>' +
     (yms.some(y => meses[y].entradas != null)
-      ? '<tr><td>💰 Entradas</td>' + yms.map(y => '<td class="num green">' + (meses[y].entradas != null ? fmt(meses[y].entradas) : '—') + '</td>').join('') + '</tr>' +
-        '<tr><td><b>Sobrou</b></td>' + yms.map(y => { if (meses[y].entradas == null) return '<td class="num">—</td>'; const s = meses[y].entradas - meses[y].total; return '<td class="num ' + (s >= 0 ? 'green' : 'red') + '"><b>' + fmt(s) + '</b></td>'; }).join('') + '</tr>'
+      ? '<tr><td>💰 ' + (cfgRenda() && !cfgRenda().todas ? 'Renda' : 'Entradas') + '</td>' + yms.map(y => '<td class="num green">' + (meses[y].entradas != null ? fmt(rendaDoMes(meses[y])) : '—') + '</td>').join('') + '</tr>' +
+        '<tr><td><b>Sobrou</b></td>' + yms.map(y => { if (meses[y].entradas == null) return '<td class="num">—</td>'; const s = rendaDoMes(meses[y]) - meses[y].total; return '<td class="num ' + (s >= 0 ? 'green' : 'red') + '"><b>' + fmt(s) + '</b></td>'; }).join('') + '</tr>'
       : '') + '</tbody></table></div>' +
     '<div class="card"><h3>Meses salvos</h3>' + yms.slice().reverse().map(y => '<div class="file"><span>' + ymNome(y) + ' · ' + meses[y].n + ' lanç.</span><button type="button" class="ghost" data-del="' + y + '">Apagar</button></div>').join('') + '<div class="row" style="margin-top:10px"><button type="button" id="b-csv-meses">Baixar todos os meses (CSV)</button></div></div>' + cartaoManual(meses);
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const m = ls.get('meses', {}); delete m[b.dataset.del]; ls.set('meses', m); renderHist(); });
@@ -1228,13 +1311,31 @@ function renderTudo(){
   $('#arquivo').multiple = true;
   renderResultado(); renderLanc(); renderHist(); renderNav();
 }
+// ao abrir o app: os meses guardados aparecem no Resultado, cada um num botão
+function abrirSalvos(){
+  const meses = ls.get('meses', {}), yms = Object.keys(meses).sort();
+  if (!yms.length) { st.lote = null; st.analise = null; return; }
+  st.lote = Object.fromEntries(yms.map(ym => {
+    const m = meses[ym], itens = (m.itens || []).map(i => ({ ...i, id: ++seqId, conta: i.conta != null ? i.conta : /^Conta/.test(i.cartao || '') }));
+    itens.filter(i => !i.conta).forEach(i => { const p = i.desc.match(/\b(\d{1,2})\/(\d{1,2})\b(?!\/)/); if (p && +p[1] <= +p[2] && +p[2] > 1) i.parcela = [+p[1], +p[2]]; });
+    return [ym, { salvo: true, mes: ym, arquivos: [], ignorados: [], movs: [], itens, entradas: (m.listaEntradas || []).map(e => ({ ...e, id: ++seqId })) }];
+  }));
+  st.analise = st.lote[yms[yms.length - 1]];
+}
+abrirSalvos();
 renderTudo(); ir('enviar');
 
 /* ======================= versão e novidades ======================= */
 // A cada atualização: subir a VERSAO e pôr no topo de NOVIDADES o que muda para quem usa (frases curtas).
 // O aviso aparece uma vez, na primeira abertura depois de atualizar. A mesma versão vai no build.gradle do APK.
-const VERSAO = '2.1.0', VERSAO_DATA = '2026-11-30';
+const VERSAO = '2.2.0', VERSAO_DATA = '2026-11-30';
 const NOVIDADES = [
+  { versao: '2.2.0', itens: [
+    'Renda × gastos: o app acha de onde vem sua renda e você confirma ou edita',
+    'Botão "Analisar e salvar": os meses ficam guardados e aparecem ao abrir o app',
+    'Tela de gastos do mês mais simples, com os detalhes recolhidos',
+    'A lista de meses fica no mês que você tocou',
+  ] },
   { versao: '2.1.0', itens: [
     'Extrato do banco: veja quanto entrou, quanto saiu e quanto sobrou no mês',
     'Envie faturas e extratos de vários meses de uma vez: cada um vai para o seu mês',
