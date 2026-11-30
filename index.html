@@ -452,7 +452,20 @@ async function lerPlanilha(buf, forcar, csv){
     itens.push({ data, desc: desc.slice(0, 48), valor: r2(v) });
   }
   if (extrato) return { tipo:'extrato', lancs, saldoIni: null, saldoFim };
-  return { tipo:'fatura', itens, ignorados, totalDoc };
+  return { tipo:'fatura', itens, ignorados, totalDoc, topo: rows.slice(0, h).map(r => r.join(' ')).join(' ') };
+}
+// mês e situação da fatura: o mês vem do nome do arquivo ("...dezembro2026") ou do título ("Fatura de dezembro de 2026");
+// fatura aberta ou parcial abre o mês novo marcado como parcial (as compras ainda são do mês anterior)
+const MESES_NOME = ['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function infoFatura(nome, texto){
+  const semAc = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const n = semAc(nome), t = semAc(texto);
+  const re = new RegExp('(' + MESES_NOME.join('|') + ')[\\s_.-]*(?:de[\\s_]*)?(20\\d{2})');
+  const m = n.match(re) || t.match(new RegExp('fatura[\\s:]*(?:de|do mes de)?\\s*' + re.source));
+  return {
+    mesFatura: m ? m[2] + '-' + String(MESES_NOME.indexOf(m[1]) + 1).padStart(2, '0') : null,
+    parcial: /abert|parcial|previa|lancamentos atuais/.test(n) || /fatura (em )?aberta|lancamentos parciais|fatura parcial|fatura atual/.test(t),
+  };
 }
 
 /* ======================= extrato da conta ======================= */
@@ -642,11 +655,12 @@ async function analisar(salvar){
         if (/\.ofx$/i.test(f.name)) r = lerOFX(buf);
         else if (/\.pdf$/i.test(f.name)) {
           const linhas = await lerPDF(buf, st.senhas[f.name]);
-          r = (forcar ? forcar === 'extrato' : pareceExtrato(linhas.join('\n'))) ? analisarExtrato(linhas) : { tipo:'fatura', ...analisarLinhas(linhas) };
+          r = (forcar ? forcar === 'extrato' : pareceExtrato(linhas.join('\n'))) ? analisarExtrato(linhas) : { tipo:'fatura', ...analisarLinhas(linhas), topo: linhas.slice(0, 40).join(' ') };
         } else r = await lerPlanilha(buf, forcar, /\.csv$/i.test(f.name));
       } catch (err) { if (err.pedeSenha) err.arquivo = f.name; throw err; }
       if (r.tipo === 'fatura' && !r.itens.length) throw new Error('Não encontrei lançamentos em "' + f.name + '". O arquivo é a fatura do cartão ou o extrato do banco (e não um print)?');
       if (r.tipo === 'extrato' && !r.lancs.length) throw new Error('Não encontrei movimentações no extrato "' + f.name + '". Se o banco oferecer, tente baixar em OFX ou Excel.');
+      if (r.tipo === 'fatura') Object.assign(r, infoFatura(f.name, r.topo));
       partes.push({ nome: f.name, ...r, cartao: st.arquivos.length > 1 ? f.name.replace(/\.[^.]+$/, '').slice(0, 18) : '' });
     }
     // cada arquivo no seu mês: a fatura inteira no mês das compras; o extrato dividido mês a mês
@@ -655,7 +669,7 @@ async function analisar(salvar){
       if (p.tipo === 'extrato') {
         const yms = [...new Set(p.lancs.map(x => x.data.slice(0, 7)))];
         yms.forEach(ym => noMes(ym, yms.length > 1 ? { ...p, lancs: p.lancs.filter(x => x.data.startsWith(ym)), saldoIni: null, saldoFim: null, parcial: true } : p));
-      } else noMes(mesDaFatura(null, p.itens.map(i => i.data).sort()), p);
+      } else noMes(p.mesFatura || mesDaFatura(null, p.itens.map(i => i.data).sort()), p);
     });
     st.lote = Object.fromEntries(Object.keys(porMes).sort().map(ym => [ym, montaAnalise(porMes[ym], ym)]));
     st.analise = st.lote[Object.keys(st.lote).pop()];      // abre no mês mais recente
@@ -689,8 +703,9 @@ function montaAnalise(partes, ym){
   itens.filter(i => !i.conta).forEach(i => { const m = i.desc.match(/\b(\d{1,2})\/(\d{1,2})\b(?!\/)/); if (m && +m[1] <= +m[2] && +m[2] > 1) i.parcela = [+m[1], +m[2]]; });
   const resumo = p => p.tipo === 'extrato'
     ? { nome:p.nome, tipo:'extrato', ofx:!!p.ofx, parcial:!!p.parcial, n:p.lancs.length, saldoIni:p.saldoIni, saldoFim:p.saldoFim, soma:r2(sum(p.lancs)), entradas:r2(sum(p.lancs.filter(x => x.valor > 0))), saidas:r2(-sum(p.lancs.filter(x => x.valor < 0))) }
-    : { nome:p.nome, tipo:'fatura', ofx:!!p.ofx, totalDoc:p.totalDoc, soma:r2(sum(p.itens)), n:p.itens.length };
-  return { quando: new Date().toISOString(), arquivos: partes.map(resumo), ignorados: partes.flatMap(p => p.ignorados || []), itens, entradas, movs, mes: ym };
+    : { nome:p.nome, tipo:'fatura', ofx:!!p.ofx, parcial:!!p.parcial, totalDoc:p.totalDoc, soma:r2(sum(p.itens)), n:p.itens.length };
+  return { quando: new Date().toISOString(), arquivos: partes.map(resumo), ignorados: partes.flatMap(p => p.ignorados || []), itens, entradas, movs, mes: ym,
+           parcial: partes.some(p => p.tipo === 'fatura' && p.parcial) };
 }
 function mesDaFatura(partes, datas){
   const recentes = datas.filter(d => d >= datas[Math.floor(datas.length * .5)]);
@@ -744,16 +759,16 @@ function renderResultado(){
   const lote = st.lote ? Object.keys(st.lote) : [];
   $('#res-meses').hidden = lote.length < 2;
   if (lote.length > 1) {
-    $('#res-meses').innerHTML = '<h3>Meses</h3><div class="filtros">' + lote.map(ym => '<button type="button" data-mes="' + ym + '" class="' + (st.lote[ym] === a ? 'on' : '') + '">' + ymNome(ym) + '</button>').join('') + '</div>';
+    $('#res-meses').innerHTML = '<h3>Meses</h3><div class="filtros">' + lote.map(ym => '<button type="button" data-mes="' + ym + '" class="' + (st.lote[ym] === a ? 'on' : '') + '">' + ymNome(ym) + (st.lote[ym].parcial ? ' · parcial' : '') + '</button>').join('') + '</div>';
     const fila = $('#res-meses .filtros'), on = fila.querySelector('.on');
     if (on) fila.scrollLeft = on.offsetLeft - fila.clientWidth / 2 + on.offsetWidth / 2;
     fila.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { st.analise = st.lote[b.dataset.mes]; st.filtro = ''; renderTudo(); });
   }
   const temExtrato = a.entradas.length > 0 || a.arquivos.some(f => f.tipo === 'extrato'), temCartao = a.itens.some(i => !i.conta) || a.arquivos.some(f => f.tipo === 'fatura');
-  $('#res-titulo').textContent = (temExtrato ? 'Gastos do mês · ' : 'Gasto da fatura · ') + ymNome(a.mes);
+  $('#res-titulo').textContent = (temExtrato ? 'Gastos do mês · ' : 'Gasto da fatura · ') + ymNome(a.mes) + (a.parcial ? ' (parcial)' : '');
   $('#res-total').textContent = fmt(total);
   const sem = a.itens.filter(i => i.setor === 'sem');
-  $('#res-chips').innerHTML = (a.salvo ? '<span class="chip">salvo</span>' : '') + (sem.length ? '<span class="chip amber">' + sem.length + ' sem categoria</span>' : '<span class="chip green">tudo categorizado</span>');
+  $('#res-chips').innerHTML = (a.parcial ? '<span class="chip amber">fatura aberta</span>' : '') + (a.salvo ? '<span class="chip">salvo</span>' : '') + (sem.length ? '<span class="chip amber">' + sem.length + ' sem categoria</span>' : '<span class="chip green">tudo categorizado</span>');
   // conferência (recolhida): fatura com o total impresso; extrato com o saldo (inicial + movimentações = final)
   const trocar = (f, para) => f.ofx ? '' : ' <button type="button" class="ghost" data-tipo="' + esc(f.nome) + '|' + para + '" style="min-height:30px;padding:2px 10px;font-size:12.5px">Ler como ' + para + '</button>';
   const pagFat = a.movs.filter(m => m.motivo === 'Pagamento de fatura do cartão');
@@ -768,7 +783,7 @@ function renderResultado(){
     }
     if (f.totalDoc == null) return '<div>📄 ' + esc(f.nome) + ': ' + fmt(f.soma) + ' em ' + f.n + ' lançamentos (sem total impresso para conferir).' + trocar(f, 'extrato') + '</div>';
     const ok = Math.abs(f.totalDoc - f.soma) < .01;
-    return '<div>📄 ' + esc(f.nome) + ': ' + fmt(f.soma) + (ok ? ' <span class="green">✓ confere com a fatura</span>' : ' <span class="amber">— a fatura diz ' + fmt(f.totalDoc) + '</span>' + trocar(f, 'extrato')) + '</div>';
+    return '<div>📄 ' + esc(f.nome) + (f.parcial ? ' (fatura aberta)' : '') + ': ' + fmt(f.soma) + (ok ? ' <span class="green">✓ confere com a fatura</span>' : ' <span class="amber">— a fatura diz ' + fmt(f.totalDoc) + '</span>' + trocar(f, 'extrato')) + '</div>';
   }).join('') + (valorPagto ? '<div class="mut" style="margin-top:6px">Pagamento de fatura de ' + fmt(valorPagto) + ' fica fora dos gastos.</div>' : '');
 
   // selo: só aparece quando há algo para olhar
@@ -1036,6 +1051,8 @@ function gravaMes(ym, a, modo){
                   : { itens: novosItens, listaEntradas: novasEnt };
   if (!velho) add = novosItens.length + novasEnt.length;
   m.salvoEm = new Date().toISOString();
+  // parcial: vale o que a fatura desta análise diz; uma análise só de extrato não mexe na marca
+  if (a.salvo || a.arquivos.some(f => f.tipo === 'fatura')) { if (a.parcial) m.parcial = true; else delete m.parcial; }
   meses[ym] = resumoMes(m); ls.set('meses', meses);
   return { add, rep };
 }
@@ -1120,13 +1137,13 @@ function renderHist(){
     (meta ? '<line x1="6" x2="' + (W - 6) + '" y1="' + esc_y(meta) + '" y2="' + esc_y(meta) + '" stroke="#e0a43f" stroke-dasharray="5 4" stroke-width="1.5"/>' : '') + '</svg>';
   const setoresUsados = SETORES.concat(SEM).filter(s => yms.some(y => meses[y].setores[s.id]));
   el.innerHTML = cartaoMeta + '<div class="card hist"><h3>Total por mês</h3>' + svg + '<div class="sub" style="margin-top:6px">Média: <b>' + fmt(media) + '</b>' + (meta ? ' · meta ' + fmt(meta) + ' (linha tracejada)' : '') + '</div></div>' +
-    '<div class="card" style="overflow-x:auto"><h3>Por setor</h3><table><thead><tr><th>Setor</th>' + yms.map(y => '<th class="num">' + ymNome(y) + '</th>').join('') + '</tr></thead><tbody>' +
+    '<div class="card" style="overflow-x:auto"><h3>Por setor</h3><table><thead><tr><th>Setor</th>' + yms.map(y => '<th class="num">' + ymNome(y) + (meses[y].parcial ? '*' : '') + '</th>').join('') + '</tr></thead><tbody>' +
     setoresUsados.map(s => '<tr><td>' + s.ico + ' ' + esc(s.nome) + '</td>' + yms.map(y => '<td class="num">' + (meses[y].setores[s.id] ? fmt(meses[y].setores[s.id]) : '—') + '</td>').join('') + '</tr>').join('') +
     '<tr><td><b>Total</b></td>' + yms.map(y => '<td class="num"><b>' + fmt(meses[y].total) + '</b></td>').join('') + '</tr>' +
     (yms.some(y => meses[y].entradas != null)
       ? '<tr><td>💰 ' + (cfgRenda() && !cfgRenda().todas ? 'Renda' : 'Entradas') + '</td>' + yms.map(y => '<td class="num green">' + (meses[y].entradas != null ? fmt(rendaDoMes(meses[y])) : '—') + '</td>').join('') + '</tr>' +
         '<tr><td><b>Sobrou</b></td>' + yms.map(y => { if (meses[y].entradas == null) return '<td class="num">—</td>'; const s = rendaDoMes(meses[y]) - meses[y].total; return '<td class="num ' + (s >= 0 ? 'green' : 'red') + '"><b>' + fmt(s) + '</b></td>'; }).join('') + '</tr>'
-      : '') + '</tbody></table></div>' +
+      : '') + '</tbody></table>' + (yms.some(y => meses[y].parcial) ? '<div class="sub" style="margin-top:6px">* fatura ainda aberta: o mês está parcial.</div>' : '') + '</div>' +
     '<div class="card"><h3>Meses salvos</h3>' + yms.slice().reverse().map(y => '<div class="file"><span>' + ymNome(y) + ' · ' + meses[y].n + ' lanç.</span><button type="button" class="ghost" data-del="' + y + '">Apagar</button></div>').join('') + '<div class="row" style="margin-top:10px"><button type="button" id="b-csv-meses">Baixar todos os meses (CSV)</button></div></div>' + cartaoManual(meses);
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const m = ls.get('meses', {}); delete m[b.dataset.del]; ls.set('meses', m); renderHist(); });
   $('#b-csv-meses').onclick = () => exportarMeses(ls.get('meses', {}));
@@ -1318,7 +1335,7 @@ function abrirSalvos(){
   st.lote = Object.fromEntries(yms.map(ym => {
     const m = meses[ym], itens = (m.itens || []).map(i => ({ ...i, id: ++seqId, conta: i.conta != null ? i.conta : /^Conta/.test(i.cartao || '') }));
     itens.filter(i => !i.conta).forEach(i => { const p = i.desc.match(/\b(\d{1,2})\/(\d{1,2})\b(?!\/)/); if (p && +p[1] <= +p[2] && +p[2] > 1) i.parcela = [+p[1], +p[2]]; });
-    return [ym, { salvo: true, mes: ym, arquivos: [], ignorados: [], movs: [], itens, entradas: (m.listaEntradas || []).map(e => ({ ...e, id: ++seqId })) }];
+    return [ym, { salvo: true, parcial: !!m.parcial, mes: ym, arquivos: [], ignorados: [], movs: [], itens, entradas: (m.listaEntradas || []).map(e => ({ ...e, id: ++seqId })) }];
   }));
   st.analise = st.lote[yms[yms.length - 1]];
 }
@@ -1328,8 +1345,12 @@ renderTudo(); ir('enviar');
 /* ======================= versão e novidades ======================= */
 // A cada atualização: subir a VERSAO e pôr no topo de NOVIDADES o que muda para quem usa (frases curtas).
 // O aviso aparece uma vez, na primeira abertura depois de atualizar. A mesma versão vai no build.gradle do APK.
-const VERSAO = '2.2.0', VERSAO_DATA = '2026-11-30';
+const VERSAO = '2.2.1', VERSAO_DATA = '2026-11-30';
 const NOVIDADES = [
+  { versao: '2.2.1', itens: [
+    'Fatura aberta vai para o mês dela, marcada como parcial',
+    'Quando a fatura fechada chegar, junte ao mês e a marca de parcial sai',
+  ] },
   { versao: '2.2.0', itens: [
     'Renda × gastos: o app acha de onde vem sua renda e você confirma ou edita',
     'Botão "Analisar e salvar": os meses ficam guardados e aparecem ao abrir o app',
