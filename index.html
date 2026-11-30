@@ -410,7 +410,8 @@ const numBR = s => parseFloat(String(s).replace(/[−–]/g, '-').replace(/\./g,
 function analisarLinhas(linhas){
   const texto = linhas.join('\n');
   const venc = (texto.match(/vencimento[^\d]{0,20}(\d{2})\/(\d{2})\/(\d{4})/i) || []);
-  const ref = venc[3] ? new Date(+venc[3], +venc[2] - 1, +venc[1]) : new Date();
+  const emissao = texto.match(/\bdata:?\s*(\d{2})\/(\d{2})\/(\d{4})/i);
+  const ref = venc[3] ? new Date(+venc[3], +venc[2] - 1, +venc[1]) : emissao ? new Date(+emissao[3], +emissao[2] - 1, +emissao[1]) : new Date();
   const totalDoc = (() => {
     for (const re of [/total desta fatura[^\d-]{0,40}(-?[\d.]+,\d{2})/i, /total da fatura em real[^\d-]{0,40}(-?[\d.]+,\d{2})/i, /lan[cç]amentos no cart[aã]o[^\d]{0,10}([\d.]+,\d{2})/i, /total da fatura(?! anterior)[^\d]{0,40}([\d.]+,\d{2})/i]) { const m = texto.match(re); if (m) return numBR(m[1]); }
     return null;
@@ -460,12 +461,14 @@ function analisarLinhas(linhas){
       // continuação (cidade, categoria do banco, valor quebrado em outra linha): só completa um valor que falta
       if (temValor(l) && rec.partes.some(temValor)) continue;
       // valor quebrado em outra linha só vale se a linha for basicamente o valor (não um quadro de limites, por ex.)
-      if (temValor(l) && ([...l.matchAll(RE_VALOR)].length > 1 || l.replace(RE_VALOR, '').trim().split(' ').filter(Boolean).length > 3)) continue;
+      const soNumeros = !/[a-zà-ú]{2}/i.test(l.replace(RE_VALOR, '').replace(/\b(BRL|USD|EUR)\b|US\$|R\$/gi, ''));
+      if (temValor(l) && !soNumeros && ([...l.matchAll(RE_VALOR)].length > 1 || l.replace(RE_VALOR, '').trim().split(' ').filter(Boolean).length > 3)) continue;
       rec.partes.push(l);
     }
   }
   fecha();
-  return { itens, ignorados, totalDoc };
+  const saldoAnt = ignorados.find(x => /saldo anterior/i.test(x.desc));
+  return { itens, ignorados, totalDoc, venc: venc[3] ? venc[3] + '-' + venc[2] : null, saldoAnt: saldoAnt ? saldoAnt.data : null };
 }
 
 // planilha (Excel ou CSV): fatura do cartão ou extrato da conta. "forcar" vem do botão "ler como..."
@@ -487,6 +490,8 @@ async function lerPlanilha(buf, forcar, csv){
   const num = v => typeof v === 'number' ? v : typeof v !== 'string' || !/\d/.test(v) ? NaN : /^\s*-?\d+(\.\d+)?\s*$/.test(v) ? parseFloat(v) : numBR(v.replace(/[^\d,.-]/g, ''));
   let totalDoc = null;
   for (let i = 0; i < h; i++) { const j = rows[i].findIndex(c => /valor|total/.test(norm(c))); if (j >= 0 && typeof rows[i + 1]?.[j] === 'number') { totalDoc = rows[i + 1][j]; break; } }
+  let venc = null;
+  for (let i = 0; i < h && !venc; i++) { const j = rows[i].findIndex(c => /vencimento/.test(norm(c))); const d = j >= 0 ? rows[i + 1]?.[j] : null; if (d instanceof Date) venc = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
   const itens = [], ignorados = [], lancs = [];
   let saldoFim = null;
   for (const r of rows.slice(h + 1)) {
@@ -509,7 +514,7 @@ async function lerPlanilha(buf, forcar, csv){
     itens.push({ data, desc: desc.slice(0, 48), valor: r2(v) });
   }
   if (extrato) return { tipo:'extrato', lancs, saldoIni: null, saldoFim };
-  return { tipo:'fatura', itens, ignorados, totalDoc, topo: rows.slice(0, h).map(r => r.join(' ')).join(' ') };
+  return { tipo:'fatura', itens, ignorados, totalDoc, venc, topo: rows.slice(0, h).map(r => r.join(' ')).join(' '), cab: rows.slice(0, h).map(r => r.join(' ')).join(' ') };
 }
 // mês e situação da fatura: o mês vem do nome do arquivo ("...dezembro2026") ou do título ("Fatura de dezembro de 2026");
 // fatura aberta ou parcial abre o mês novo marcado como parcial (as compras ainda são do mês anterior)
@@ -521,7 +526,7 @@ function infoFatura(nome, texto){
   const m = n.match(re) || t.match(new RegExp('fatura[\\s:]*(?:de|do mes de)?\\s*' + re.source));
   return {
     mesFatura: m ? m[2] + '-' + String(MESES_NOME.indexOf(m[1]) + 1).padStart(2, '0') : null,
-    parcial: /abert|parcial|previa|lancamentos atuais/.test(n) || /fatura (em )?aberta|lancamentos parciais|fatura parcial|fatura atual/.test(t),
+    parcial: /abert|parcial|previa|lancamentos atuais/.test(n) || /fatura (em )?aberta|lancamentos parciais|fatura parcial|fatura atual|(situacao|extrato)[^a-z]{0,20}(em )?aberto/.test(t),
   };
 }
 
@@ -546,6 +551,7 @@ function lerOFX(buf){
 }
 // PDF: é extrato quando fala mais de conta e saldo do que de fatura e vencimento
 function pareceExtrato(texto){
+  if (/(?:X{4}[.\s-]?){3}\d{4}|moeda de origem|total da fatura/i.test(texto)) return false;
   const e = (texto.match(/extrato|conta corrente|saldo (do dia|anterior|final|dispon[ií]vel|em conta)|ag[eê]ncia/gi) || []).length;
   const f = (texto.match(/fatura|pagamento m[ií]nimo|limite (de cr[eé]dito|dispon[ií]vel|total)|vencimento/gi) || []).length;
   return e > f;
@@ -712,13 +718,13 @@ async function analisar(salvar){
         if (/\.ofx$/i.test(f.name)) r = lerOFX(buf);
         else if (/\.pdf$/i.test(f.name)) {
           const linhas = await lerPDF(buf, st.senhas[f.name]);
-          r = (forcar ? forcar === 'extrato' : pareceExtrato(linhas.join('\n'))) ? analisarExtrato(linhas) : { tipo:'fatura', ...analisarLinhas(linhas), topo: linhas.slice(0, 40).join(' ') };
+          r = (forcar ? forcar === 'extrato' : pareceExtrato(linhas.join('\n'))) ? analisarExtrato(linhas) : { tipo:'fatura', ...analisarLinhas(linhas), topo: linhas.slice(0, 40).join(' '), cab: linhas.slice(0, Math.max(0, linhas.findIndex(l => RE_DATA.test(l)))).slice(0, 40).join(' ') };
         } else r = await lerPlanilha(buf, forcar, /\.csv$/i.test(f.name));
       } catch (err) { if (err.pedeSenha) err.arquivo = f.name; throw err; }
       if (r.tipo === 'fatura' && !r.itens.length) throw new Error('Não encontrei lançamentos em "' + f.name + '". O arquivo é a fatura do cartão ou o extrato do banco (e não um print)?');
       if (r.tipo === 'extrato' && !r.lancs.length) throw new Error('Não encontrei movimentações no extrato "' + f.name + '". Se o banco oferecer, tente baixar em OFX ou Excel.');
       if (r.tipo === 'fatura') Object.assign(r, infoFatura(f.name, r.topo));
-      partes.push({ nome: f.name, ...r, cartao: r.tipo === 'fatura' ? rotuloCartao(f.name) : st.arquivos.length > 1 ? f.name.replace(/\.[^.]+$/, '').slice(0, 18) : '' });
+      partes.push({ nome: f.name, ...r, cartao: r.tipo === 'fatura' ? rotuloCartao(f.name, r.cab) : st.arquivos.length > 1 ? f.name.replace(/\.[^.]+$/, '').slice(0, 18) : '' });
     }
     // cada arquivo no seu mês: a fatura inteira no mês das compras; o extrato dividido mês a mês
     const porMes = {}, noMes = (ym, p) => (porMes[ym] = porMes[ym] || []).push(p);
@@ -726,7 +732,7 @@ async function analisar(salvar){
       if (p.tipo === 'extrato') {
         const yms = [...new Set(p.lancs.map(x => x.data.slice(0, 7)))];
         yms.forEach(ym => noMes(ym, yms.length > 1 ? { ...p, lancs: p.lancs.filter(x => x.data.startsWith(ym)), saldoIni: null, saldoFim: null, parcial: true } : p));
-      } else noMes(p.mesFatura || mesDaFatura(null, p.itens.map(i => i.data).sort()), p);
+      } else noMes(mesDaParte(p), p);
     });
     st.lote = Object.fromEntries(Object.keys(porMes).sort().map(ym => [ym, montaAnalise(porMes[ym], ym)]));
     st.analise = st.lote[Object.keys(st.lote).pop()];      // abre no mês mais recente
@@ -746,11 +752,19 @@ async function analisar(salvar){
 }
 // nome do cartão a partir do arquivo: banco/bandeira + "final 1234" quando o nome traz; senão o próprio nome do arquivo
 const BANDEIRAS = ['nubank','itau','latam','inter','c6','xp','santander','bradesco','caixa','sicredi','sicoob','btg','neon','next','pan','original','mercado pago','picpay','porto','renner','bb','visa','master','elo','amex'];
-function rotuloCartao(nome){
-  const n = String(nome || '').replace(/\.[^.]+$/, ''), t = n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[_.-]+/g, ' ');
-  const fim = t.match(/final\s*(\d{4})/);
-  const marca = BANDEIRAS.find(b => new RegExp('\\b' + b + '\\b').test(t));
-  const partes = [marca ? marca.replace(/\b\w/g, c => c.toUpperCase()).replace(/^Itau$/, 'Itaú').replace(/^Xp$/, 'XP').replace(/^Btg$/, 'BTG').replace(/^Bb$/, 'BB').replace(/^C6$/, 'C6') : '', fim ? 'final ' + fim[1] : ''].filter(Boolean);
+function rotuloCartao(nome, cab){
+  const semAc = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const n = String(nome || '').replace(/\.[^.]+$/, ''), t = semAc(n).replace(/[_.-]+/g, ' '), c = semAc(cab);
+  // nome curto (bb, c6, xp...) só como palavra inteira; nome longo também colado ("BradescoCartoes")
+  const acha = (txt, lista) => lista.find(b => new RegExp(b.length >= 5 ? '(^|[^a-z])' + b : '\\b' + b + '\\b').test(txt));
+  const marca = acha(t, BANDEIRAS) || acha(c, BANDEIRAS.filter(b => !/^(porto|pan|next|original|visa|master|elo)$/.test(b)));
+  let finais = (t.match(/final\s*(\d{4})/) || [])[1];
+  if (!finais) {
+    const fs = [...new Set([...c.matchAll(/(?:x{4}[.\s-]?){3}(\d{4})|final\s*(\d{4})/g)].map(m => m[1] || m[2]))];
+    finais = fs.slice(0, 3).join('/');
+  }
+  const nomeMarca = marca ? marca.replace(/\b\w/g, x => x.toUpperCase()).replace(/^Itau$/, 'Itaú').replace(/^Xp$/, 'XP').replace(/^Btg$/, 'BTG').replace(/^Bb$/, 'BB') : '';
+  const partes = [nomeMarca, finais ? 'final ' + finais : ''].filter(Boolean);
   return partes.length ? (marca ? '' : 'Cartão ') + partes.join(' ') : n.slice(0, 18) || 'Cartão';
 }
 // cartão (ou conta) de cada gasto, para ver um de cada vez
@@ -786,9 +800,17 @@ function montaAnalise(partes, ym){
   itens.filter(i => !i.conta).forEach(i => { const m = i.desc.match(/\b(\d{1,2})\/(\d{1,2})\b(?!\/)/); if (m && +m[1] <= +m[2] && +m[2] > 1) i.parcela = [+m[1], +m[2]]; });
   const resumo = p => p.tipo === 'extrato'
     ? { nome:p.nome, tipo:'extrato', ofx:!!p.ofx, parcial:!!p.parcial, n:p.lancs.length, saldoIni:p.saldoIni, saldoFim:p.saldoFim, soma:r2(sum(p.lancs)), entradas:r2(sum(p.lancs.filter(x => x.valor > 0))), saidas:r2(-sum(p.lancs.filter(x => x.valor < 0))) }
-    : { nome:p.nome, tipo:'fatura', ofx:!!p.ofx, parcial:!!p.parcial, totalDoc:p.totalDoc, soma:r2(sum(p.itens)), n:p.itens.length };
+    : { nome:p.nome, tipo:'fatura', ofx:!!p.ofx, parcial:!!p.parcial, totalDoc:p.totalDoc, soma:r2(sum(p.itens)), ign:r2(sum(p.ignorados || [])), n:p.itens.length };
   return { quando: new Date().toISOString(), arquivos: partes.map(resumo), ignorados: partes.flatMap(p => p.ignorados || []), itens, entradas, movs, mes: ym,
            parcial: partes.some(p => p.tipo === 'fatura' && p.parcial) };
+}
+function mesDaParte(p){
+  if (p.mesFatura) return p.mesFatura;
+  if (p.venc) return p.venc;
+  // fatura aberta sem mês escrito: é a do mês seguinte ao saldo anterior ou à última compra à vista
+  const vista = p.itens.filter(i => !/\b\d{1,2}\/\d{1,2}\b(?!\/)/.test(i.desc)).map(i => i.data).sort();
+  if (p.parcial && (p.saldoAnt || vista.length)) return proxMes((p.saldoAnt || vista[vista.length - 1]).slice(0, 7), 1);
+  return mesDaFatura(null, p.itens.map(i => i.data).sort());
 }
 function mesDaFatura(partes, datas){
   const recentes = datas.filter(d => d >= datas[Math.floor(datas.length * .5)]);
@@ -871,7 +893,8 @@ function renderResultado(){
       return '<div>🏦 ' + esc(f.nome) + (f.parcial ? ' (só a parte deste mês)' : '') + ': extrato, ' + f.n + ' movimentações.' + conf + trocar(f, 'fatura') + '</div>';
     }
     if (f.totalDoc == null) return '<div>📄 ' + esc(f.nome) + ': ' + fmt(f.soma) + ' em ' + f.n + ' lançamentos (sem total impresso para conferir).' + trocar(f, 'extrato') + '</div>';
-    const ok = Math.abs(f.totalDoc - f.soma) < .01;
+    const ok = Math.abs(f.totalDoc - f.soma) < .01, okSaldo = !ok && f.ign && Math.abs(f.totalDoc - f.soma - f.ign) < .01;
+    if (okSaldo) return '<div>📄 ' + esc(f.nome) + (f.parcial ? ' (fatura aberta)' : '') + ': ' + fmt(f.soma) + ' em compras <span class="green">✓ confere</span>: a fatura diz ' + fmt(f.totalDoc) + ' porque inclui o saldo da fatura anterior e o pagamento, que ficam fora dos gastos.</div>';
     return '<div>📄 ' + esc(f.nome) + (f.parcial ? ' (fatura aberta)' : '') + ': ' + fmt(f.soma) + (ok ? ' <span class="green">✓ confere com a fatura</span>' : ' <span class="amber">— a fatura diz ' + fmt(f.totalDoc) + '</span>' + trocar(f, 'extrato')) + '</div>';
   }).join('') + (valorPagto ? '<div class="mut" style="margin-top:6px">Pagamento de fatura de ' + fmt(valorPagto) + ' fica fora dos gastos.</div>' : '');
 
@@ -1502,8 +1525,14 @@ renderTudo(); ir('enviar');
 /* ======================= versão e novidades ======================= */
 // A cada atualização: subir a VERSAO e pôr no topo de NOVIDADES o que muda para quem usa (frases curtas).
 // O aviso aparece uma vez, na primeira abertura depois de atualizar. A mesma versão vai no build.gradle do APK.
-const VERSAO = '2.3.0', VERSAO_DATA = '2026-11-30';
+const VERSAO = '2.3.1', VERSAO_DATA = '2026-11-30';
 const NOVIDADES = [
+  { versao: '2.3.1', itens: [
+    'Fatura do Bradesco Cartões em PDF agora é lida como fatura (antes virava extrato e se espalhava por meses passados)',
+    'Fatura aberta sem o mês no nome vai para o mês dela, junto das outras faturas',
+    'Parcela com o valor em outra linha do PDF não se perde mais',
+    'Nome do cartão com o banco e o final (ex.: Itaú final 1234), para filtrar um cartão de cada vez',
+  ] },
   { versao: '2.3.0', itens: [
     'Novo visual: abas no topo, resumo do mês em destaque e gráfico de setores',
     'Veja os gastos e lançamentos de um cartão de cada vez, ou todos juntos',
