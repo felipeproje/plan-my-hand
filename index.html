@@ -735,6 +735,7 @@ async function analisar(salvar){
       } else noMes(mesDaParte(p), p);
     });
     st.lote = Object.fromEntries(Object.keys(porMes).sort().map(ym => [ym, montaAnalise(porMes[ym], ym)]));
+    Object.keys(st.lote).forEach(ym => juntaManuais(ym, false));
     st.analise = st.lote[Object.keys(st.lote).pop()];      // abre no mês mais recente
     st.filtro = '';
     if (salvar) {
@@ -879,7 +880,7 @@ function renderResultado(){
   $('#res-titulo').textContent = (on ? on + ' · ' : temExtrato ? 'Gastos do mês · ' : 'Gasto da fatura · ') + ymNome(a.mes) + (a.parcial ? ' (parcial)' : '');
   $('#res-total').textContent = fmt(total);
   const sem = itens.filter(i => i.setor === 'sem');
-  $('#res-chips').innerHTML = (on ? '<span class="chip">' + pc(total / (totalMes || 1)) + ' do mês (' + fmt(totalMes) + ')</span>' : '') + (a.parcial ? '<span class="chip amber">fatura aberta</span>' : '') + (a.salvo ? '<span class="chip">salvo</span>' : '') + (sem.length ? '<span class="chip amber">' + sem.length + ' sem categoria</span>' : '<span class="chip green">tudo categorizado</span>');
+  $('#res-chips').innerHTML = (on ? '<span class="chip">' + pc(total / (totalMes || 1)) + ' do mês (' + fmt(totalMes) + ')</span>' : '') + (a.parcial ? '<span class="chip amber">fatura aberta</span>' : '') + (a.salvo ? '<span class="chip">salvo</span>' : '') + (!on && a.itens.some(i => i.manual) ? '<span class="chip">✍️ inclui ' + fmt(sum(a.itens.filter(i => i.manual))) + ' à mão</span>' : '') + (sem.length ? '<span class="chip amber">' + sem.length + ' sem categoria</span>' : '<span class="chip green">tudo categorizado</span>');
   // conferência (recolhida): fatura com o total impresso; extrato com o saldo (inicial + movimentações = final)
   const trocar = (f, para) => f.ofx ? '' : ' <button type="button" class="ghost" data-tipo="' + esc(f.nome) + '|' + para + '" style="min-height:30px;padding:2px 10px;font-size:12.5px">Ler como ' + para + '</button>';
   const pagFat = a.movs.filter(m => m.motivo === 'Pagamento de fatura do cartão');
@@ -1330,14 +1331,20 @@ function renderHist(){
 }
 // lançar à mão: um gasto em dinheiro ou uma entrada que não está em arquivo nenhum; vai para o mês da data
 const TIPOS_MANUAL = ['Salário e comissões', 'Pix recebido', 'Transferência recebida', 'Rendimentos', 'Depósito', 'Outras entradas'];
+function totaisManuais(manuais){
+  const t = {};
+  manuais.forEach(x => { const o = t[x.ym] = t[x.ym] || { g: 0, e: 0 }; if (x.lista === 'itens') o.g += x.valor; else o.e += x.valor; });
+  return '<div class="kpis" style="margin-bottom:8px">' + Object.keys(t).sort().reverse().map(ym => '<div class="kpi"><div class="l">Total à mão · ' + ymNome(ym) + '</div><div class="v">' + fmt(t[ym].g) + '</div><div class="s">' + (t[ym].e ? '<span class="green">+ ' + fmt(t[ym].e) + ' de entradas</span>' : 'em gastos') + '</div></div>').join('') + '</div>';
+}
 function cartaoManual(meses){
   const manuais = Object.keys(meses).sort().reverse().flatMap(ym => [...(meses[ym].itens || []).map((x, i) => ({ ...x, ym, lista: 'itens', i })), ...(meses[ym].listaEntradas || []).map((x, i) => ({ ...x, ym, lista: 'listaEntradas', i }))].filter(x => x.manual));
-  return '<div class="card"><h3>Lançar à mão</h3><div class="sub" style="margin-bottom:8px">Um gasto em dinheiro ou uma entrada que não está em nenhum arquivo. Entra no mês da data.</div>' +
+  return '<div class="card"><h3>Lançar à mão</h3><div class="sub" style="margin-bottom:8px">Um gasto em dinheiro ou uma entrada que não está em nenhum arquivo. Entra no total do mês escolhido, no Resultado.</div>' +
     '<div class="row"><select id="man-tipo" aria-label="Tipo"><option value="gasto">Gasto</option><option value="entrada">Entrada</option></select><input id="man-data" type="date" aria-label="Data" value="' + new Date().toISOString().slice(0, 10) + '"></div>' +
     '<div class="row" style="margin-top:8px"><input id="man-desc" placeholder="Descrição (ex.: feira, salário extra)" aria-label="Descrição"></div>' +
     '<div class="row" style="margin-top:8px"><input id="man-valor" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Valor" aria-label="Valor"><select id="man-cat" aria-label="Setor ou tipo de entrada"></select></div>' +
+    '<div class="row" style="margin-top:8px"><label class="sub" for="man-mes" style="flex:0 0 auto">Entra no mês</label><select id="man-mes" aria-label="Mês em que o lançamento entra">' + opcoesMes((st.analise && st.analise.mes) || new Date().toISOString().slice(0, 7)) + '</select></div>' +
     '<div class="row" style="margin-top:8px"><button type="button" class="pri" id="b-man">Lançar</button></div><div class="sub" id="man-msg" style="margin-top:6px"></div>' +
-    (manuais.length ? '<h3 style="margin-top:14px">Lançados à mão</h3>' + manuais.map(x => '<div class="file"><span>' + ymNome(x.ym) + ' · ' + x.data.split('-').reverse().join('/') + ' · ' + esc(x.desc) + ' <b class="' + (x.lista === 'listaEntradas' ? 'green' : '') + '">' + fmt(x.valor) + '</b></span><button type="button" class="ghost" data-man-del="' + x.ym + '|' + x.lista + '|' + x.i + '" aria-label="Apagar ' + esc(x.desc) + '">✕</button></div>').join('') : '') +
+    (manuais.length ? '<h3 style="margin-top:14px">Lançados à mão</h3>' + totaisManuais(manuais) + manuais.map(x => '<div class="file"><span>' + ymNome(x.ym) + ' · ' + x.data.split('-').reverse().join('/') + ' · ' + esc(x.desc) + ' <b class="' + (x.lista === 'listaEntradas' ? 'green' : '') + '">' + fmt(x.valor) + '</b></span><button type="button" class="ghost" data-man-del="' + x.ym + '|' + x.lista + '|' + x.i + '" aria-label="Apagar ' + esc(x.desc) + '">✕</button></div>').join('') : '') +
     '</div>';
 }
 function ligarManual(){
@@ -1346,18 +1353,21 @@ function ligarManual(){
   $('#b-man').onclick = () => {
     const data = $('#man-data').value, desc = $('#man-desc').value.trim(), valor = r2(parseFloat($('#man-valor').value)), msg = $('#man-msg');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !desc || !(valor > 0)) { msg.innerHTML = '<span class="red">Preencha data, descrição e um valor maior que zero.</span>'; return; }
-    const ym = data.slice(0, 7), meses = ls.get('meses', {}), m = meses[ym] || { itens: [], listaEntradas: [] };
+    const ym = $('#man-mes').value || data.slice(0, 7), meses = ls.get('meses', {}), m = meses[ym] || { itens: [], listaEntradas: [] };
     m.itens = m.itens || []; m.listaEntradas = m.listaEntradas || [];
     if ($('#man-tipo').value === 'gasto') { const s = $('#man-cat').value; m.itens.push({ data, desc, valor, setor: s, sub: SET[s].subs[SET[s].subs.length - 1], cartao: 'À mão', manual: true }); }
     else m.listaEntradas.push({ data, desc, valor, tipo: $('#man-cat').value, cartao: 'À mão', manual: true });
     m.salvoEm = new Date().toISOString(); meses[ym] = resumoMes(m); ls.set('meses', meses);
-    renderHist(); $('#man-msg').innerHTML = '<span class="green">✓ Lançado em ' + ymNome(ym) + '.</span>';
+    juntaManuais(ym, true); if (!st.analise && st.lote) st.analise = st.lote[ym]; renderTudo();
+    $('#man-msg').innerHTML = '<span class="green">✓ Lançado em ' + ymNome(ym) + ' e somado ao Resultado.</span>';
   };
   document.querySelectorAll('[data-man-del]').forEach(b => b.onclick = () => {
     const [ym, lista, i] = b.dataset.manDel.split('|'), meses = ls.get('meses', {});
     meses[ym][lista].splice(+i, 1);
     if (!meses[ym].itens.length && !(meses[ym].listaEntradas || []).length) delete meses[ym]; else resumoMes(meses[ym]);
-    ls.set('meses', meses); renderHist();
+    ls.set('meses', meses); juntaManuais(ym, false);
+    if (st.lote && !st.analise) { const ks = Object.keys(st.lote); st.analise = ks.length ? st.lote[ks[ks.length - 1]] : null; }
+    renderTudo();
   });
 }
 
@@ -1509,6 +1519,22 @@ function renderTudo(){
   renderResultado(); renderLanc(); renderMetas(); renderHist(); renderNav();
 }
 // ao abrir o app: os meses guardados aparecem no Resultado, cada um num botão
+// lançados à mão (gasto ou entrada) guardados no mês: entram no Resultado junto com as faturas e extratos
+function juntaManuais(ym, criar){
+  const m = ls.get('meses', {})[ym];
+  const it = ((m && m.itens) || []).filter(x => x.manual), en = ((m && m.listaEntradas) || []).filter(x => x.manual);
+  if (!st.lote) st.lote = {};
+  let a = st.lote[ym];
+  if (!a) {
+    if (!criar || !(it.length || en.length)) return;
+    if (m && Object.values(st.lote).every(x => x.salvo)) { abrirSalvos(); return; }
+    a = st.lote[ym] = { mes: ym, salvo: !!m, parcial: !!(m && m.parcial), arquivos: [], ignorados: [], movs: [], itens: [], entradas: [] };
+    st.lote = Object.fromEntries(Object.keys(st.lote).sort().map(k => [k, st.lote[k]]));
+  }
+  a.itens = a.itens.filter(x => !x.manual).concat(it.map(x => ({ ...x, id: ++seqId, conta: false })));
+  a.entradas = a.entradas.filter(x => !x.manual).concat(en.map(x => ({ ...x, id: ++seqId })));
+  if (!a.itens.length && !a.entradas.length && !a.arquivos.length) { delete st.lote[ym]; if (st.analise === a) st.analise = null; }
+}
 function abrirSalvos(){
   const meses = ls.get('meses', {}), yms = Object.keys(meses).sort();
   if (!yms.length) { st.lote = null; st.analise = null; return; }
@@ -1525,8 +1551,14 @@ renderTudo(); ir('enviar');
 /* ======================= versão e novidades ======================= */
 // A cada atualização: subir a VERSAO e pôr no topo de NOVIDADES o que muda para quem usa (frases curtas).
 // O aviso aparece uma vez, na primeira abertura depois de atualizar. A mesma versão vai no build.gradle do APK.
-const VERSAO = '2.3.1', VERSAO_DATA = '2026-11-30';
+const VERSAO = '2.3.2', VERSAO_DATA = '2026-11-30';
 const NOVIDADES = [
+  { versao: '2.3.2', itens: [
+    'Gastos lançados à mão entram no total do Resultado, com o valor à mão em destaque',
+    'Ao lançar à mão, você escolhe o mês (vem marcado o mês aberto no Resultado)',
+    'Total lançado à mão de cada mês no Histórico',
+    '"Substituir" um mês não apaga mais o que você lançou à mão',
+  ] },
   { versao: '2.3.1', itens: [
     'Fatura do Bradesco Cartões em PDF agora é lida como fatura (antes virava extrato e se espalhava por meses passados)',
     'Fatura aberta sem o mês no nome vai para o mês dela, junto das outras faturas',

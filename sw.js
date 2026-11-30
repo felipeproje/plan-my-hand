@@ -1,6 +1,6 @@
 // Guarda o app e os leitores de PDF/Excel no aparelho, para abrir sem internet.
 // Nenhuma fatura passa por aqui: os arquivos são lidos na página e nunca são enviados.
-const VERSAO = 'planmyhand-202611301947';
+const VERSAO = 'planmyhand-202611301953';
 const ARQUIVOS = ["./","./index.html","./marcas.js","./manifest.webmanifest","./icone-180.png","./icone-192.png","./icone-512.png","./icone-maskable-512.png","./lib/pdf.js/3.11.174/pdf.min.js","./lib/pdf.js/3.11.174/pdf.worker.min.js","./lib/xlsx/0.18.5/xlsx.full.min.js"];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO).map(k => caches.delete(k)))).then(() => self.clients.claim())));
