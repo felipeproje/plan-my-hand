@@ -39,6 +39,12 @@ header{position:sticky;top:0;z-index:20;padding-top:env(safe-area-inset-top,0px)
 #nav button .ic{margin-right:5px}
 #nav button.on{color:var(--tx);border-bottom-color:var(--blue)}
 #nav button:hover{color:var(--tx)}
+.fxbar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--s3);margin:10px 0 12px}
+.fxbar i{display:block;height:100%}
+.fxlin{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--bd);font-size:13.5px}
+.fxlin .d{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fxlin b{flex:0 0 auto}
+.fxlin button{flex:0 0 auto;min-height:28px;padding:2px 9px;font-size:12px}
 .exc{display:inline-grid;place-items:center;width:17px;height:17px;margin-left:5px;border-radius:50%;background:var(--red);color:#fff;font-size:11.5px;font-weight:800;line-height:1;vertical-align:1px;flex:0 0 auto}
 #nav .dot{display:inline-grid;place-items:center;min-width:17px;height:17px;margin-left:5px;border-radius:9px;background:var(--amber);color:#111;font-size:10.5px;font-weight:700;padding:0 4px;vertical-align:1px}
 .page{display:none}.page.on{display:block}
@@ -233,6 +239,7 @@ tbody tr:hover td{background:var(--s2)}
       <div class="card"><h3>Para onde foi</h3><div id="res-donut"></div><div id="res-setores"></div></div>
       <div class="card" id="card-fluxo"></div>
     </div>
+    <div class="card" id="card-fixo"></div>
     <div class="card" id="card-sem"></div>
     <div class="cols2">
       <div class="card" id="card-meta"></div>
@@ -881,6 +888,41 @@ function periodoMes(a, itens){
   const dm = d => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
   return { dias, faltam, aberto, fatura: !!fatura, de: dm(ini), ate: dm(ate), fim: dm(fim), semParcelas: r2(sum(itens.filter(i => !i.parcela))) };
 }
+// fixo: parcela, contas da casa, assinaturas e tarifas, academia, plano de saúde, curso, ou o que se repete em outro mês salvo.
+// A pessoa pode trocar (fica guardado por estabelecimento em "fixos").
+const SUBS_FIXOS = ['Aluguel e condomínio','Energia e água','Telefone e internet','Streaming e apps','Tarifas do cartão','Tarifas do banco','Academia','Consultas e plano','Cursos'];
+function repetidosOutrosMeses(ym){
+  const meses = ls.get('meses', {}), r = {};
+  Object.keys(meses).filter(y => y !== ym).forEach(y => (meses[y].itens || []).forEach(i => { if (i.valor > 0) (r[chave(i.desc)] = r[chave(i.desc)] || []).push(i.valor); }));
+  return r;
+}
+function motivoFixo(i, rep){
+  const dec = ls.get('fixos', {})[chave(i.desc)];
+  if (dec != null) return dec ? 'você marcou' : '';
+  if (i.parcela) return 'parcela';
+  if (i.manual) return '';
+  if (SUBS_FIXOS.includes(i.sub) || i.setor === 'moradia' || i.setor === 'assinaturas') return 'conta ou assinatura';
+  const vs = rep && rep[chave(i.desc)];
+  if (vs && i.valor >= 15 && vs.some(v => Math.abs(v - i.valor) <= Math.max(2, i.valor * .15))) return 'repete todo mês';
+  return '';
+}
+function cardFixos(a, itens, total){
+  const rep = repetidosOutrosMeses(a.mes), pos = itens.filter(i => i.valor > 0);
+  const fx = pos.filter(i => motivoFixo(i, rep)), vr = pos.filter(i => !motivoFixo(i, rep));
+  const tf = r2(sum(fx)), tv = r2(sum(vr)), base = (tf + tv) || 1;
+  const lin = (i, fixo) => '<div class="fxlin"><span class="d">' + esc(i.desc) + ' <span class="mut">' + (fixo ? '· ' + motivoFixo(i, rep) : '· ' + SET[i.setor].nome) + '</span></span><b>' + fmt(i.valor) + '</b>' +
+    '<button type="button" class="ghost" data-fixo="' + esc(chave(i.desc)) + '|' + (fixo ? 0 : 1) + '" aria-label="Marcar ' + esc(i.desc) + ' como ' + (fixo ? 'variável' : 'fixo') + '">' + (fixo ? 'é variável' : 'é fixo') + '</button></div>';
+  const porValor = l => l.slice().sort((x, y) => y.valor - x.valor);
+  return '<h3>Fixos × variáveis</h3>' +
+    '<div class="sub">Fixo é o que se repete todo mês (contas, assinaturas, parcelas). Variável é o que você decide no dia a dia.</div>' +
+    '<div class="fxbar" role="img" aria-label="Fixos ' + pc(tf / base) + ', variáveis ' + pc(tv / base) + '"><i style="width:' + tf / base * 100 + '%;background:var(--blue)"></i><i style="width:' + tv / base * 100 + '%;background:var(--amber)"></i></div>' +
+    '<div class="kpis" style="margin-bottom:6px">' +
+      kpi('<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--blue);margin-right:5px"></i>Fixos', fmt(tf), pc(tf / base) + ' · ' + fx.length + ' lançamento(s)') +
+      kpi('<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--amber);margin-right:5px"></i>Variáveis', fmt(tv), pc(tv / base) + ' · ' + vr.length + ' lançamento(s)') +
+    '</div>' +
+    (fx.length ? '<details class="det"><summary>Ver os fixos (' + fx.length + ')</summary>' + porValor(fx).map(i => lin(i, true)).join('') + '</details>' : '<div class="sub">Nenhum gasto fixo encontrado. Marque abaixo o que se repete todo mês.</div>') +
+    (vr.length ? '<details class="det"><summary>Ver os variáveis (' + vr.length + ')</summary>' + porValor(vr).slice(0, 40).map(i => lin(i, false)).join('') + (vr.length > 40 ? '<div class="sub" style="margin-top:6px">Mostrando os 40 maiores.</div>' : '') + '</details>' : '');
+}
 function renderResultado(){
   const a = st.analise;
   $('#res-vazio').hidden = !!a; $('#res').hidden = !a;
@@ -999,6 +1041,12 @@ function renderResultado(){
   else if (!metaM) kPode = kpi('Pode gastar por dia', '—', '<button type="button" class="ghost" data-ir="meta" style="min-height:28px;padding:2px 10px;font-size:12.5px">Defina a meta do mês</button>');
   else if (resta <= 0) kPode = kpi('Pode gastar por dia ' + exc('Meta do mês já passou'), '<span class="red">R$ 0,00</span>', '<span class="red">a meta passou ' + fmt(-resta) + '</span> · faltam ' + per.faltam + ' dias');
   else kPode = kpi('Pode gastar por dia', '<span class="' + (resta / per.faltam < per.semParcelas / per.dias ? 'amber' : 'green') + '">' + fmt(resta / per.faltam) + '</span>', 'restam ' + fmt(resta) + ' da meta em ' + per.faltam + ' dias' + (per.fatura ? ' (fecha ~' + per.fim + ')' : ''));
+  $('#card-fixo').innerHTML = cardFixos(a, itens, total);
+  $('#card-fixo').querySelectorAll('[data-fixo]').forEach(b => b.onclick = () => {
+    const [k, v] = b.dataset.fixo.split('|'), f = ls.get('fixos', {}); f[k] = v === '1'; ls.set('fixos', f);
+    const abertos = [...$('#card-fixo').querySelectorAll('details')].map(d => d.open);
+    renderTudo(); $('#card-fixo').querySelectorAll('details').forEach((d, n) => d.open = !!abertos[n]);
+  });
   $('#res-kpis').innerHTML = kDia + kPode +
     kpi('Ticket médio', fmt(total / Math.max(1, comprasPos)), 'em ' + comprasPos + ' compras') +
     kpi('Compras pequenas', fmt(sum(peq)), peq.length + ' abaixo de R$ 25') +
@@ -1411,13 +1459,13 @@ function setPlano(p){ st.plano = p; ls.set('plano', p); if (p === 'free') st.arq
 let confirmaApagar = 0;
 $('#b-apagar').onclick = () => {
   if (Date.now() - confirmaApagar > 4000) { confirmaApagar = Date.now(); $('#apagar-msg').innerHTML = '<span class="amber">Toque de novo em "Apagar tudo" para confirmar.</span>'; return; }
-  ['meses', 'regras', 'meta', 'metaEm', 'metaSetores'].forEach(ls.del); st.analise = null; st.lote = null; st.arquivos = []; st.metaSessao = ''; st.senhas = {};
+  ['meses', 'regras', 'meta', 'metaEm', 'metaSetores', 'fixos'].forEach(ls.del); st.analise = null; st.lote = null; st.arquivos = []; st.metaSessao = ''; st.senhas = {};
   $('#apagar-msg').innerHTML = '<span class="green">✓ Tudo apagado deste aparelho.</span>'; confirmaApagar = 0; addArquivos([]); renderTudo();
 };
 /* ---- backup: um arquivo .json com os meses, as correções e a meta ---- */
 $('#b-exportar').onclick = () => {
   if (!PRO()) { $('#apagar-msg').innerHTML = '<span class="amber">O backup é do Completo: no Grátis nada fica salvo.</span>'; return; }
-  const dados = { app: 'Plan-My-Hand', versao: 2, exportado: new Date().toISOString(), meses: ls.get('meses', {}), regras: ls.get('regras', {}), meta: ls.get('meta', ''), metaSetores: ls.get('metaSetores', {}) };
+  const dados = { app: 'Plan-My-Hand', versao: 2, exportado: new Date().toISOString(), meses: ls.get('meses', {}), regras: ls.get('regras', {}), meta: ls.get('meta', ''), metaSetores: ls.get('metaSetores', {}), fixos: ls.get('fixos', {}) };
   baixarArquivo('planmyhand-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(dados, null, 1), 'application/json');
 };
 $('#b-importar').onclick = () => { if (!PRO()) { $('#apagar-msg').innerHTML = '<span class="amber">Importar backup é do Completo.</span>'; return; } $('#arquivo-backup').click(); };
@@ -1430,6 +1478,7 @@ $('#arquivo-backup').addEventListener('change', async e => {
     if (d.regras && typeof d.regras === 'object') ls.set('regras', { ...ls.get('regras', {}), ...d.regras });
     if (d.meta) { ls.set('meta', d.meta); ls.set('metaEm', new Date().toISOString().slice(0, 10)); }
     if (d.metaSetores && typeof d.metaSetores === 'object') ls.set('metaSetores', d.metaSetores);
+    if (d.fixos && typeof d.fixos === 'object') ls.set('fixos', d.fixos);
     $('#apagar-msg').innerHTML = '<span class="green">✓ Backup importado: ' + Object.keys(d.meses).length + ' mês(es).</span>';
     renderTudo();
   } catch (err) { $('#apagar-msg').innerHTML = '<span class="red">Não consegui importar: ' + esc(err.message || err) + '</span>'; }
@@ -1586,8 +1635,12 @@ renderTudo(); ir('enviar');
 /* ======================= versão e novidades ======================= */
 // A cada atualização: subir a VERSAO e pôr no topo de NOVIDADES o que muda para quem usa (frases curtas).
 // O aviso aparece uma vez, na primeira abertura depois de atualizar. A mesma versão vai no build.gradle do APK.
-const VERSAO = '2.3.3', VERSAO_DATA = '2026-11-30';
+const VERSAO = '2.3.4', VERSAO_DATA = '2026-11-30';
 const NOVIDADES = [
+  { versao: '2.3.4', itens: [
+    'Fixos × variáveis: quanto do mês é conta fixa (contas, assinaturas, parcelas) e quanto é gasto do dia a dia',
+    'Toque em "é fixo" ou "é variável" para corrigir: o app lembra nas próximas faturas',
+  ] },
   { versao: '2.3.3', itens: [
     'Gasto por dia: a média do período',
     'Pode gastar por dia: quanto ainda cabe na meta nos dias que faltam',
