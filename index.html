@@ -471,8 +471,14 @@ function analisarExtrato(linhas){
   const lancs = [];
   let data = null, pend = '', saldo = null, saldoIni = null, junta = 0;
   const comSinal = v => { const n = Math.abs(numBR(v[2])); return v[1] || v[3] || /^[-−–]/.test(v[2]) ? -n : n; };
+  // banco que escreve "-" nas saídas: o valor sem sinal é entrada
+  const usaSinal = linhas.some(l => RE_DATA.test(l) && /[-−–]\s?(R\$\s?)?\d{1,3}(\.\d{3})*,\d{2}/.test(l));
   for (const raw of linhas) {
     let l = raw.replace(/^[.\s·•]+/, '').trim(); if (!l) continue;
+    // fim dos lançamentos: daqui para baixo são quadros de limite, posição e avisos do banco
+    if (lancs.length && /^(posi[cç][aã]o consolidada|limites?|descri[cç][aã]o\s+valor|detalhamento\s+valor)$/i.test(l)) break;
+    // rodapé de impressão ("26/11/2026, 11:44 ...", "about:blank 1/3") e quadro de limite da conta
+    if (/about:blank|^\d{2}\/\d{2}\/\d{4},\s*\d{2}:\d{2}|limite da conta/i.test(l)) continue;
     const m = l.match(RE_DATA);
     if (m) { const y = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : anoRef; data = y + '-' + m[2] + '-' + m[1]; l = l.slice(m[0].length).trim(); }
     const vals = [...l.matchAll(RE_VALOR)];
@@ -499,19 +505,36 @@ function analisarExtrato(linhas){
     if (v0[1] || v0[3] || /^[-−–]/.test(v0[2])) sinal = -1;
     else if (cd) sinal = cd.toUpperCase() === 'C' ? 1 : -1;
     else if (saldo !== null && novoSaldo !== null && Math.abs(Math.abs(novoSaldo - saldo) - valor) < .02) sinal = novoSaldo >= saldo ? 1 : -1;
+    else if (usaSinal) sinal = 1;
     else sinal = RE_ENTRADA.test(desc) && !/pag|envi|compra|d[eé]bito/i.test(desc) ? 1 : -1;
     if (saldoIni === null && !lancs.length && novoSaldo !== null) saldoIni = r2(novoSaldo - sinal * valor);
     lancs.push({ data, desc: desc.slice(0, 60), valor: r2(sinal * valor) });
     saldo = novoSaldo !== null ? novoSaldo : saldo !== null ? r2(saldo + sinal * valor) : null;
   }
-  return { tipo:'extrato', lancs, saldoIni, saldoFim: saldo };
+  return { tipo:'extrato', lancs, saldoIni, saldoFim: saldo, titular: titularDe(linhas) };
+}
+// nome do titular no topo do extrato ("NOME CPF: ...", "Nome: ...", "Titular: ...").
+// Serve só para reconhecer Pix e transferência para si mesmo; fica na memória da análise e não é guardado.
+function titularDe(linhas){
+  for (const l of linhas.slice(0, 15)) {
+    const m = l.match(/^([A-Za-zÀ-ú]+(?: [A-Za-zÀ-ú]+){1,6})\s+CPF\b/i) || l.match(/(?:nome|titular|cliente)\s*:\s*([A-Za-zÀ-ú]+(?: [A-Za-zÀ-ú]+){1,6})/i);
+    if (m) return N(m[1]);
+  }
+  return '';
+}
+// Pix ou transferência em que todos os nomes de quem recebeu (ou enviou) estão no nome do titular
+const LIGACOES = new Set(['DA', 'DE', 'DO', 'DAS', 'DOS', 'E']);
+function paraSiMesmo(desc, titular){
+  if (!titular || !/pix|transf|\bted\b|\bdoc\b|\btef\b/i.test(desc)) return false;
+  const nomes = new Set(titular.split(' ')), t = N(semOperacao(desc)).split(' ').filter(p => /^[A-Z]{2,}$/.test(p) && !LIGACOES.has(p));
+  return t.length > 0 && t.every(p => nomes.has(p));
 }
 // separa o que é entrada, gasto e movimentação que não é gasto (pagar a fatura, aplicar ou resgatar investimento)
-const RE_FATURA = /pag(to|amento|\.)?\s*(de\s*)?fatura|fatura\s*(do\s*)?cart|cart[aã]o\s*(de\s*)?cr[eé]d|\bpag\s*cart/i;
+const RE_FATURA = /fatura\s*paga|pag(to|amento|\.)?\s*(de\s*)?fatura|fatura\s*(do\s*)?cart|cart[aã]o\s*(de\s*)?cr[eé]d|\bpag\s*cart/i;
 const RE_INVEST = /aplica[cç][aã]o|resgate|invest|\bcdb\b|\brdb\b|\blci\b|\blca\b|poupan[cç]a|tesouro|fundo de inv/i;
 const TIPOS_ENTRADA = [
-  [/sal[aá]rio|folha|proventos|vencimentos|pagto sal/i, 'Salário'],
-  [/rendimento|juros|dividend|remunera[cç][aã]o/i, 'Rendimentos'],
+  [/sal[aá]rio|folha|proventos|vencimentos|pagto sal|comiss/i, 'Salário e comissões'],
+  [/rendimento|\brend\b|juros|dividend|remunera[cç][aã]o/i, 'Rendimentos'],
   [/estorno|devolu|reembolso|cashback/i, 'Estornos e devoluções'],
   [/pix/i, 'Pix recebido'],
   [/\bted\b|\bdoc\b|\btef\b|\btev\b|transf/i, 'Transferência recebida'],
@@ -519,10 +542,11 @@ const TIPOS_ENTRADA = [
 ];
 const tipoEntrada = desc => (TIPOS_ENTRADA.find(([re]) => re.test(desc)) || [, 'Outras entradas'])[1];
 const formaPagamento = d => /pix/i.test(d) ? 'Pix' : /boleto|t[ií]tulo|cobran/i.test(d) ? 'Boleto' : /saque/i.test(d) ? 'Saque' : /tarifa|cesta|pacote/i.test(d) ? 'Tarifa' : /\bted\b|\bdoc\b|\btef\b|transf/i.test(d) ? 'Transferência' : /d[eé]bito|\bdeb\b|compra|cart[aã]o/i.test(d) ? 'Débito' : '';
-function classificaExtrato(lancs){
+function classificaExtrato(lancs, titular){
   const gastos = [], entradas = [], movs = [];
   for (const x of lancs) {
-    if (x.valor > 0) {
+    if (paraSiMesmo(x.desc, titular)) movs.push({ ...x, valor: Math.abs(x.valor), motivo: 'Transferência entre minhas contas', dir: x.valor > 0 ? 'entrada' : 'saida' });
+    else if (x.valor > 0) {
       if (RE_INVEST.test(x.desc) && !/rendimento|juros/i.test(x.desc)) movs.push({ ...x, motivo: 'Resgate de investimento', dir: 'entrada' });
       else entradas.push({ ...x, tipo: tipoEntrada(x.desc) });
     } else if (x.valor < 0) {
@@ -627,7 +651,7 @@ function montaAnalise(partes, ym){
   const itens = [], entradas = [], movs = [], nExt = partes.filter(p => p.tipo === 'extrato').length;
   partes.forEach(p => {
     if (p.tipo === 'extrato') {
-      const c = classificaExtrato(p.lancs), rot = nExt > 1 ? 'Conta ' + p.cartao : 'Conta';
+      const c = classificaExtrato(p.lancs, p.titular), rot = nExt > 1 ? 'Conta ' + p.cartao : 'Conta';
       c.gastos.forEach(i => itens.push({ ...i, id: ++seqId, cartao: rot + (i.forma ? ' · ' + i.forma : ''), ...categoriza(i.desc) }));
       c.entradas.forEach(i => entradas.push({ ...i, id: ++seqId, cartao: rot }));
       c.movs.forEach(i => movs.push({ ...i, id: ++seqId, cartao: rot }));
@@ -1016,7 +1040,7 @@ function renderHist(){
   ligarMeta('h'); ligarManual();
 }
 // lançar à mão: um gasto em dinheiro ou uma entrada que não está em arquivo nenhum; vai para o mês da data
-const TIPOS_MANUAL = ['Salário', 'Pix recebido', 'Transferência recebida', 'Rendimentos', 'Depósito', 'Outras entradas'];
+const TIPOS_MANUAL = ['Salário e comissões', 'Pix recebido', 'Transferência recebida', 'Rendimentos', 'Depósito', 'Outras entradas'];
 function cartaoManual(meses){
   const manuais = Object.keys(meses).sort().reverse().flatMap(ym => [...(meses[ym].itens || []).map((x, i) => ({ ...x, ym, lista: 'itens', i })), ...(meses[ym].listaEntradas || []).map((x, i) => ({ ...x, ym, lista: 'listaEntradas', i }))].filter(x => x.manual));
   return '<div class="card"><h3>Lançar à mão</h3><div class="sub" style="margin-bottom:8px">Um gasto em dinheiro ou uma entrada que não está em nenhum arquivo. Entra no mês da data.</div>' +
