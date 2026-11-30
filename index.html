@@ -39,6 +39,7 @@ header{position:sticky;top:0;z-index:20;padding-top:env(safe-area-inset-top,0px)
 #nav button .ic{margin-right:5px}
 #nav button.on{color:var(--tx);border-bottom-color:var(--blue)}
 #nav button:hover{color:var(--tx)}
+.exc{display:inline-grid;place-items:center;width:17px;height:17px;margin-left:5px;border-radius:50%;background:var(--red);color:#fff;font-size:11.5px;font-weight:800;line-height:1;vertical-align:1px;flex:0 0 auto}
 #nav .dot{display:inline-grid;place-items:center;min-width:17px;height:17px;margin-left:5px;border-radius:9px;background:var(--amber);color:#111;font-size:10.5px;font-weight:700;padding:0 4px;vertical-align:1px}
 .page{display:none}.page.on{display:block}
 /* tipografia */
@@ -855,6 +856,31 @@ function porSetor(itens, chaveDe = i => i.setor){
   itens.forEach(i => { const k = chaveDe(i), s = m[k] = m[k] || { total:0, n:0, subs:{} }; s.total += i.valor; s.n++; if (i.sub) s.subs[i.sub] = (s.subs[i.sub] || 0) + i.valor; });
   return Object.entries(m).sort((a, b) => b[1].total - a[1].total);
 }
+// "!" vermelho: algo sem categoria ou acima da meta (do mês ou de um setor)
+const exc = t => '<span class="exc" role="img" title="' + t + '" aria-label="' + t + '">!</span>';
+function alertasMes(a){
+  if (!a) return { sem: 0, acima: false, setores: [], algum: false, texto: '' };
+  const sem = a.itens.filter(i => i.setor === 'sem').length, meta = metaSalva(), mSet = metasSetor();
+  const acima = meta > 0 && sum(a.itens) > meta;
+  const setores = porSetor(a.itens).filter(([id, x]) => mSet[id] && x.total > mSet[id]).map(x => x[0]);
+  const texto = [sem ? sem + ' sem categoria' : '', acima ? 'acima da meta do mês' : '', setores.length ? setores.length + ' setor(es) acima da meta' : ''].filter(Boolean).join(', ');
+  return { sem, acima, setores, algum: !!texto, texto };
+}
+// período dos gastos: fatura = ciclo de cerca de um mês a partir da primeira compra à vista; conta ou à mão = o mês do calendário
+function periodoMes(a, itens){
+  const dia = d => new Date(d + 'T12:00:00'), hoje = new Date(); hoje.setHours(12, 0, 0, 0);
+  const vista = itens.filter(i => !i.parcela && i.valor > 0).map(i => i.data).sort();
+  const [y, m] = a.mes.split('-').map(Number);
+  const fatura = a.itens.some(i => !i.conta && !i.manual) && vista.length;
+  const ini = fatura ? dia(vista[0]) : new Date(y, m - 1, 1, 12);
+  const fim = fatura ? new Date(ini.getTime() + 30 * 864e5) : new Date(y, m, 0, 12);
+  const aberto = hoje >= ini && hoje < fim && (a.parcial || !fatura);
+  const ate = aberto ? hoje : fatura ? dia(vista[vista.length - 1]) : fim;
+  const dias = Math.max(1, Math.round((ate - ini) / 864e5) + 1);
+  const faltam = aberto ? Math.max(1, Math.round((fim - hoje) / 864e5)) : 0;
+  const dm = d => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+  return { dias, faltam, aberto, fatura: !!fatura, de: dm(ini), ate: dm(ate), fim: dm(fim), semParcelas: r2(sum(itens.filter(i => !i.parcela))) };
+}
 function renderResultado(){
   const a = st.analise;
   $('#res-vazio').hidden = !!a; $('#res').hidden = !a;
@@ -871,7 +897,7 @@ function renderResultado(){
   const lote = st.lote ? Object.keys(st.lote) : [];
   $('#res-meses').hidden = lote.length < 2;
   if (lote.length > 1) {
-    $('#res-meses').innerHTML = '<div class="rot">Mês</div><div class="filtros">' + lote.map(ym => '<button type="button" data-mes="' + ym + '" class="' + (st.lote[ym] === a ? 'on' : '') + '">' + ymNome(ym) + (st.lote[ym].parcial ? ' · parcial' : '') + '</button>').join('') + '</div>';
+    $('#res-meses').innerHTML = '<div class="rot">Mês</div><div class="filtros">' + lote.map(ym => '<button type="button" data-mes="' + ym + '" class="' + (st.lote[ym] === a ? 'on' : '') + '">' + ymNome(ym) + (st.lote[ym].parcial ? ' · parcial' : '') + (alertasMes(st.lote[ym]).algum ? exc(ymNome(ym) + ': ' + alertasMes(st.lote[ym]).texto) : '') + '</button>').join('') + '</div>';
     const fila = $('#res-meses .filtros'), on = fila.querySelector('.on');
     if (on) fila.scrollLeft = on.offsetLeft - fila.clientWidth / 2 + on.offsetWidth / 2;
     fila.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { st.analise = st.lote[b.dataset.mes]; st.filtro = ''; renderTudo(); });
@@ -880,7 +906,8 @@ function renderResultado(){
   $('#res-titulo').textContent = (on ? on + ' · ' : temExtrato ? 'Gastos do mês · ' : 'Gasto da fatura · ') + ymNome(a.mes) + (a.parcial ? ' (parcial)' : '');
   $('#res-total').textContent = fmt(total);
   const sem = itens.filter(i => i.setor === 'sem');
-  $('#res-chips').innerHTML = (on ? '<span class="chip">' + pc(total / (totalMes || 1)) + ' do mês (' + fmt(totalMes) + ')</span>' : '') + (a.parcial ? '<span class="chip amber">fatura aberta</span>' : '') + (a.salvo ? '<span class="chip">salvo</span>' : '') + (!on && a.itens.some(i => i.manual) ? '<span class="chip">✍️ inclui ' + fmt(sum(a.itens.filter(i => i.manual))) + ' à mão</span>' : '') + (sem.length ? '<span class="chip amber">' + sem.length + ' sem categoria</span>' : '<span class="chip green">tudo categorizado</span>');
+  $('#res-chips').innerHTML = (on ? '<span class="chip">' + pc(total / (totalMes || 1)) + ' do mês (' + fmt(totalMes) + ')</span>' : '') + (a.parcial ? '<span class="chip amber">fatura aberta</span>' : '') + (a.salvo ? '<span class="chip">salvo</span>' : '') + (!on && a.itens.some(i => i.manual) ? '<span class="chip">✍️ inclui ' + fmt(sum(a.itens.filter(i => i.manual))) + ' à mão</span>' : '') + (sem.length ? '<span class="chip red">' + exc('Tem lançamento sem categoria').replace('class="exc"', 'class="exc" style="width:14px;height:14px;font-size:10px;margin:0 4px 0 0"') + sem.length + ' sem categoria</span>' : '<span class="chip green">tudo categorizado</span>') +
+    (!on && metaSalva() && totalMes > metaSalva() ? '<span class="chip red">' + exc('Acima da meta').replace('class="exc"', 'class="exc" style="width:14px;height:14px;font-size:10px;margin:0 4px 0 0"') + fmt(totalMes - metaSalva()) + ' acima da meta</span>' : '');
   // conferência (recolhida): fatura com o total impresso; extrato com o saldo (inicial + movimentações = final)
   const trocar = (f, para) => f.ofx ? '' : ' <button type="button" class="ghost" data-tipo="' + esc(f.nome) + '|' + para + '" style="min-height:30px;padding:2px 10px;font-size:12.5px">Ler como ' + para + '</button>';
   const pagFat = a.movs.filter(m => m.motivo === 'Pagamento de fatura do cartão');
@@ -964,7 +991,15 @@ function renderResultado(){
   // indicadores: no Grátis aparecem os nomes e quantos itens têm, sem os valores
   const peq = itens.filter(i => i.valor > 0 && i.valor < 25), parc = itens.filter(i => i.parcela), assin = itens.filter(i => i.setor === 'assinaturas');
   const comprasPos = itens.filter(i => i.valor > 0).length;
-  $('#res-kpis').innerHTML =
+  const per = periodoMes(a, itens), metaM = metaSalva(), resta = r2(metaM - totalMes);
+  const kDia = kpi('Gasto por dia (média)', fmt(per.semParcelas / per.dias), per.dias + ' dias, de ' + per.de + ' a ' + per.ate + (itens.some(i => i.parcela) ? ' · sem parcelas' : ''));
+  let kPode;
+  if (on) kPode = '';
+  else if (!per.aberto) kPode = kpi('Pode gastar por dia', '—', 'período fechado' + (metaM ? ': ' + (resta >= 0 ? 'sobrou ' + fmt(resta) + ' da meta' : 'passou ' + fmt(-resta) + ' da meta') : ''));
+  else if (!metaM) kPode = kpi('Pode gastar por dia', '—', '<button type="button" class="ghost" data-ir="meta" style="min-height:28px;padding:2px 10px;font-size:12.5px">Defina a meta do mês</button>');
+  else if (resta <= 0) kPode = kpi('Pode gastar por dia ' + exc('Meta do mês já passou'), '<span class="red">R$ 0,00</span>', '<span class="red">a meta passou ' + fmt(-resta) + '</span> · faltam ' + per.faltam + ' dias');
+  else kPode = kpi('Pode gastar por dia', '<span class="' + (resta / per.faltam < per.semParcelas / per.dias ? 'amber' : 'green') + '">' + fmt(resta / per.faltam) + '</span>', 'restam ' + fmt(resta) + ' da meta em ' + per.faltam + ' dias' + (per.fatura ? ' (fecha ~' + per.fim + ')' : ''));
+  $('#res-kpis').innerHTML = kDia + kPode +
     kpi('Ticket médio', fmt(total / Math.max(1, comprasPos)), 'em ' + comprasPos + ' compras') +
     kpi('Compras pequenas', fmt(sum(peq)), peq.length + ' abaixo de R$ 25') +
     kpi('Parcelas', fmt(sum(parc)), parc.length + ' parcela(s) nesta fatura') +
@@ -974,7 +1009,7 @@ function renderResultado(){
   const ps = porSetor(itens, vis), mSet = on ? {} : metasSetor(), max = Math.max(...ps.map(p => Math.max(p[1].total, mSet[p[0]] || 0)), 1);
   $('#res-setores').innerHTML = '<div class="sub" style="margin-bottom:4px">' + (PRO() ? '10 setores, com subsetores' : '5 grupos') + (Object.keys(mSet).length ? ' · com a meta de cada setor' : '') + '</div>' + ps.map(([id, s]) => {
     const subs = Object.entries(s.subs).sort((x, y) => y[1] - x[1]), mt = mSet[id];
-    return '<div class="setor" data-f="' + id + '"><span class="n">' + SET[id].ico + ' ' + esc(SET[id].nome) + ' <span class="mut" style="font-weight:400">' + pc(s.total / total) + '</span></span><span class="v">' + fmt(s.total) + '</span>' +
+    return '<div class="setor" data-f="' + id + '"><span class="n">' + SET[id].ico + ' ' + esc(SET[id].nome) + (id === 'sem' ? exc('Sem categoria: toque para escolher o setor') : mt && s.total > mt ? exc('Acima da meta do setor') : '') + ' <span class="mut" style="font-weight:400">' + pc(s.total / total) + '</span></span><span class="v">' + fmt(s.total) + '</span>' +
       '<div class="bar"><i style="width:' + Math.max(0, s.total / max * 100) + '%;background:' + (mt && s.total > mt ? 'var(--red)' : SET[id].cor) + '"></i>' + (mt ? '<b style="left:calc(' + mt / max * 100 + '% - 1px)" title="meta"></b>' : '') + '</div>' +
       (mt ? '<div class="subs ' + (s.total > mt ? 'red' : 'green') + '">Meta ' + fmt(mt) + ': ' + (s.total > mt ? 'passou ' + fmt(s.total - mt) : 'sobram ' + fmt(mt - s.total)) + '</div>' : '') +
       (PRO() && subs.length ? '<div class="subs">' + subs.map(([n, v]) => esc(n) + ' ' + fmt(v)).join(' · ') + '</div>' : '') + '</div>';
@@ -1125,7 +1160,7 @@ const corUso = p => p > 1 ? 'var(--red)' : p > .85 ? 'var(--amber)' : 'var(--gre
 // uma linha de meta: nome, barra (gasto ÷ meta) e quanto passou ou sobra
 function linhaMeta(rot, gasto, meta){
   const p = meta ? gasto / meta : 0;
-  return '<div class="mrow"><div class="nm">' + rot + '</div><div class="bar"><i style="width:' + Math.min(p, 1) * 100 + '%;background:' + corUso(p) + '"></i></div>' +
+  return '<div class="mrow"><div class="nm">' + rot + (p > 1 ? exc('Acima da meta') : '') + '</div><div class="bar"><i style="width:' + Math.min(p, 1) * 100 + '%;background:' + corUso(p) + '"></i></div>' +
     '<div class="amt"><b>' + fmt(gasto) + '</b> <span class="mut">de ' + fmt(meta) + '</span> <span class="' + (p > 1 ? 'red' : 'green') + '">' + (p > 1 ? '+' + fmt(gasto - meta) : pc(p)) + '</span></div></div>';
 }
 // como o mês está contra as metas salvas (mês inteiro, todos os cartões)
@@ -1509,8 +1544,8 @@ async function baixarArquivo(nome, texto, tipo){
 const ABAS = [['enviar','📄','Analisar'], ['resultado','📊','Resultado'], ['lanc','🧾','Lançam.'], ['meta','🎯','Metas'], ['hist','📈','Histórico'], ['dados','🗂','Dados']];
 function ir(p){ st.pagina = p; document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + p)); renderNav(); const ab = $('#nav .on'); if (ab) ab.scrollIntoView({ block: 'nearest', inline: 'nearest' }); window.scrollTo(0, 0); }
 function renderNav(){
-  const sem = st.analise ? st.analise.itens.filter(i => i.setor === 'sem').length : 0;
-  $('#nav').innerHTML = ABAS.map(([id, ic, nome]) => '<button type="button" data-ir="' + id + '" class="' + (st.pagina === id ? 'on' : '') + '"' + (st.pagina === id ? ' aria-current="page"' : '') + '><span class="ic" aria-hidden="true">' + ic + '</span>' + nome + (id === 'resultado' && sem ? '<span class="dot">' + sem + '</span>' : '') + (id === 'hist' && !PRO() ? ' 🔒' : '') + '</button>').join('');
+  const al = alertasMes(st.analise);
+  $('#nav').innerHTML = ABAS.map(([id, ic, nome]) => '<button type="button" data-ir="' + id + '" class="' + (st.pagina === id ? 'on' : '') + '"' + (st.pagina === id ? ' aria-current="page"' : '') + '><span class="ic" aria-hidden="true">' + ic + '</span>' + nome + (id === 'resultado' && al.algum ? exc(al.texto) : '') + (id === 'meta' && (al.acima || al.setores.length) ? exc('Acima da meta') : '') + (id === 'hist' && !PRO() ? ' 🔒' : '') + '</button>').join('');
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (b) ir(b.dataset.ir); });
 function renderTudo(){
@@ -1551,8 +1586,13 @@ renderTudo(); ir('enviar');
 /* ======================= versão e novidades ======================= */
 // A cada atualização: subir a VERSAO e pôr no topo de NOVIDADES o que muda para quem usa (frases curtas).
 // O aviso aparece uma vez, na primeira abertura depois de atualizar. A mesma versão vai no build.gradle do APK.
-const VERSAO = '2.3.2', VERSAO_DATA = '2026-11-30';
+const VERSAO = '2.3.3', VERSAO_DATA = '2026-11-30';
 const NOVIDADES = [
+  { versao: '2.3.3', itens: [
+    'Gasto por dia: a média do período',
+    'Pode gastar por dia: quanto ainda cabe na meta nos dias que faltam',
+    '"!" vermelho quando tem lançamento sem categoria ou quando passou da meta (no mês, no setor e nas abas)',
+  ] },
   { versao: '2.3.2', itens: [
     'Gastos lançados à mão entram no total do Resultado, com o valor à mão em destaque',
     'Ao lançar à mão, você escolhe o mês (vem marcado o mês aberto no Resultado)',
